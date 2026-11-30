@@ -72,30 +72,6 @@ function normalizeAttachmentUrl(attachmentField) {
   return attachmentField[0].url || '';
 }
 
-function normalizeGalleryAttachments(attachmentField, fallbackCoverUrl, book) {
-  if (Array.isArray(attachmentField) && attachmentField.length > 0) {
-    return attachmentField.map((att, idx) => ({
-      src: att.url || '',
-      label: idx === 0 ? '앞·뒤표지' : `이미지 ${idx + 1}`,
-      caption: att.filename || book.title,
-      subCaption: '',
-      themeClass: book.coverThemeClass
-    }));
-  }
-  if (fallbackCoverUrl) {
-    return [
-      {
-        src: fallbackCoverUrl,
-        label: '앞·뒤표지',
-        caption: book.title,
-        subCaption: book.subtitle,
-        themeClass: book.coverThemeClass
-      }
-    ];
-  }
-  return [];
-}
-
 function jsonResponse(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
     status,
@@ -206,6 +182,8 @@ export async function onRequestGet(context) {
           authors: f.authors || '',
           category: f.category || '도서',
           pubDate: f.publisher || '호라이즌프레스',
+          isbn: f.isbn || '',
+          releaseDate: f.releaseDate || '',
           storeUrl: f.storeUrl || 'https://mkt.shopping.naver.com/link/683e88a5e625370ec15b0f15',
           coverImage: coverUrl,
           coverThemeClass: f.coverThemeClass || 'bg-zinc-950 text-stone-100',
@@ -213,7 +191,6 @@ export async function onRequestGet(context) {
           chapters: Array.from(chaptersMap.values())
         };
 
-        baseBook.galleryImages = normalizeGalleryAttachments(f.galleryImages, coverUrl, baseBook);
         return baseBook;
       });
 
