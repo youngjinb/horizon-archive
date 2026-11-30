@@ -6,12 +6,12 @@
   <title>Horizon Press — 독자 자료실</title>
   <!--
     [호라이즌프레스 독자 자료실 실행 안내]
-    1. Airtable + Vercel/호스팅 환경에 배포할 때:
-       - /api/archive 엔드포인트를 통해 Airtable 데이터를 안전하게 불러옵니다.
-       - API 토큰은 서버 환경 변수(AIRTABLE_TOKEN)에만 저장되어 브라우저에 노출되지 않습니다.
-    2. 로컬에서 단독으로 열어볼 때:
-       - /api/archive 응답이 없으면 아래 DEFAULT_ARCHIVE_DATA가 자동으로 표시됩니다.
-       - 같은 폴더에 horizon press_Standard (1).png, 썸네일_2.jpg, 썸네일 (1)_2.jpg 파일을 두면 로컬 이미지가 표시됩니다.
+1. Airtable + Cloudflare Pages/호스팅 환경에 배포할 때:
+  - /api/archive 엔드포인트를 통해 Airtable 데이터를 안전하게 불러옵니다.
+  - API 토큰은 서버 환경 변수(AIRTABLE_TOKEN)에만 저장되어 브라우저에 노출되지 않습니다.
+2. 로컬에서 단독으로 열어볼 때:
+  - /api/archive 응답이 없으면 아래 DEFAULT_ARCHIVE_DATA가 자동으로 표시됩니다.
+  - 같은 폴더에 horizon press_Standard (1).png, 썸네일_2.jpg, 썸네일 (1)_2.jpg 파일을 두면 로컬 이미지가 표시됩니다.
   -->
   <!-- Tailwind CSS 로드 -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -87,7 +87,7 @@
     }
 
     // =========================================================================
-    // 2. 로고 및 표지/고정 이미지 그리드 렌더링 헬퍼
+    // 2. 로고 및 표지 렌더링 헬퍼
     // =========================================================================
     // 투명 여백이 넓은 PNG 로고의 실제 글자 영역만 자동 크롭해 선명하게 표시
     function autoCropTransparentLogo(imgEl) {
@@ -199,7 +199,12 @@
     }
 
     function renderBookCover(book, mode = 'card', imageOverride = null) {
-      const heightClass = mode === 'detail' ? 'aspect-square w-full' : 'h-60 w-full';
+      const heightClass =
+        mode === 'card' || mode === 'card-horizontal'
+          ? 'aspect-[4661/3642] w-full'
+          : mode === 'detail'
+          ? 'aspect-square w-full'
+          : 'h-60 w-full';
       const activeSlide = imageOverride || {
         src: book.coverImage,
         label: book.category,
@@ -210,12 +215,18 @@
       };
 
       const fallbackCard =
-        mode === 'detail'
+        mode === 'detail' || mode === 'card-horizontal' || mode === 'card'
           ? `
-            <div class="${heightClass} rounded-lg ${escapeHtml(activeSlide.themeClass || book.coverThemeClass)} p-2.5 flex flex-col justify-between relative overflow-hidden border border-stone-800/20">
-              <span class="text-[9px] tracking-wider opacity-75 truncate">${escapeHtml(activeSlide.label || 'IMAGE')}</span>
-              <p class="font-serif-kr text-[11px] font-bold leading-snug line-clamp-2">${escapeHtml(activeSlide.caption || book.title)}</p>
-              <span class="text-[9px] opacity-60 truncate">${escapeHtml(activeSlide.subCaption || '')}</span>
+            <div class="${heightClass} rounded-xl ${escapeHtml(activeSlide.themeClass || book.coverThemeClass)} p-4 flex flex-col justify-between relative overflow-hidden border border-stone-800/20">
+              <div class="flex items-center justify-between text-[11px] tracking-widest opacity-80">
+                <span>${escapeHtml(activeSlide.label || book.category)}</span>
+                <span>${escapeHtml(book.pubDate)}</span>
+              </div>
+              <div>
+                <p class="font-serif-kr text-lg font-bold leading-snug line-clamp-2">${escapeHtml(activeSlide.caption || book.title)}</p>
+                <p class="text-xs opacity-80 mt-1 line-clamp-1">${escapeHtml(activeSlide.subCaption || book.subtitle)}</p>
+              </div>
+              <span class="text-[11px] opacity-75 truncate pt-2 border-t border-current/15">${escapeHtml(activeSlide.footerText || book.authors)}</span>
             </div>
           `
           : `
@@ -255,35 +266,6 @@
       `;
     }
 
-    function renderFixedBookImagesGrid(book) {
-      const images =
-        Array.isArray(book.galleryImages) && book.galleryImages.length > 0
-          ? book.galleryImages
-          : [
-              {
-                src: book.coverImage,
-                label: '앞·뒤표지',
-                caption: book.title,
-                subCaption: book.subtitle,
-                themeClass: book.coverThemeClass
-              }
-            ];
-
-      return `
-        <div class="grid grid-cols-3 gap-2.5">
-          ${images
-            .map(
-              (imgItem) => `
-            <div class="w-full">
-              ${renderBookCover(book, 'detail', imgItem)}
-            </div>
-          `
-            )
-            .join('')}
-        </div>
-      `;
-    }
-
     // =========================================================================
     // 3. 기본 내장 데이터 (Airtable 연동 전 / 로컬 단독 실행 시 자동 폴백)
     // =========================================================================
@@ -295,32 +277,11 @@
         authors: '스콧 데이비스 · 카터 코플런드 · 랍 워트하이머 지음 | generalfox(변영진) 옮김',
         category: '경영·투자',
         pubDate: '호라이즌프레스',
+        isbn: '979-11-992746-0-0',
+        releaseDate: '2025년 06월',
         storeUrl: 'https://mkt.shopping.naver.com/link/683e8a3ce625370ec15b0f23',
         coverImage: '썸네일_2.jpg',
         coverThemeClass: 'bg-zinc-950 text-stone-100',
-        galleryImages: [
-          {
-            src: '썸네일_2.jpg',
-            label: '앞·뒤표지',
-            caption: '앞·뒤표지 전경',
-            subCaption: '양장본 커버',
-            themeClass: 'bg-zinc-950 text-stone-100'
-          },
-          {
-            src: '',
-            label: '판권·서지',
-            caption: '초판 1쇄 · 양장본',
-            subCaption: '대상 기업 10개사',
-            themeClass: 'bg-stone-800 text-stone-100'
-          },
-          {
-            src: '',
-            label: '수록 기업',
-            caption: '다나허 · 로퍼 외',
-            subCaption: '자본 배분 연구',
-            themeClass: 'bg-neutral-900 text-stone-200'
-          }
-        ],
         summary:
           '장기 복리 성과를 만들어 온 대표 산업재 기업들의 자본 배분과 운영 시스템 사례를 지면 너머의 표와 원문 비교, 강연 노트로 보충합니다.',
         chapters: [
@@ -447,32 +408,11 @@
         authors: '빌 월시 · 스티브 제이미슨 · 크레이그 월시 지음',
         category: '리더십·스포츠',
         pubDate: '호라이즌프레스',
+        isbn: '979-11-992746-1-7',
+        releaseDate: '2026년 04월',
         storeUrl: 'https://mkt.shopping.naver.com/link/69dc80405090d3336822b141',
         coverImage: '썸네일 (1)_2.jpg',
         coverThemeClass: 'bg-[#7C231D] text-stone-100',
-        galleryImages: [
-          {
-            src: '썸네일 (1)_2.jpg',
-            label: '앞·뒤표지',
-            caption: '앞·뒤표지 전경',
-            subCaption: '양장본 커버',
-            themeClass: 'bg-[#7C231D] text-stone-100'
-          },
-          {
-            src: '',
-            label: '전술 도해',
-            caption: 'Standard of Performance',
-            subCaption: '플레이북 다이어그램',
-            themeClass: 'bg-[#5E4B3C] text-stone-100'
-          },
-          {
-            src: '',
-            label: '판권·구성',
-            caption: '리더십 원칙과 실행',
-            subCaption: '팀 문화 설계',
-            themeClass: 'bg-stone-800 text-stone-100'
-          }
-        ],
         summary:
           '결과(점수)가 아니라 과정과 기준(표준)에 집중했던 빌 월시의 리더십 철학을 표와 메모, 독서 가이드로 정리했습니다.',
         chapters: [
@@ -708,12 +648,56 @@
     function updateActiveNavHighlight(sectionId) {
       document.querySelectorAll('[data-nav-section]').forEach((btn) => {
         const isCurrent = btn.getAttribute('data-nav-section') === sectionId;
-        btn.classList.toggle('bg-stone-900', isCurrent);
-        btn.classList.toggle('text-white', isCurrent);
-        btn.classList.toggle('font-semibold', isCurrent);
-        btn.classList.toggle('text-stone-800', !isCurrent && btn.getAttribute('data-has-materials') === 'true');
-        btn.classList.toggle('text-stone-400', !isCurrent && btn.getAttribute('data-has-materials') !== 'true');
-        btn.classList.toggle('hover:bg-stone-100', !isCurrent);
+        const hasMaterials = btn.getAttribute('data-has-materials') === 'true';
+
+        btn.classList.remove(
+          'bg-stone-900',
+          'text-white',
+          'font-semibold',
+          'bg-white',
+          'text-stone-950',
+          'shadow-xs',
+          'ring-1',
+          'ring-stone-300',
+          'border-l-[3px]',
+          'border-stone-900',
+          'border',
+          'border-transparent',
+          'text-stone-800',
+          'text-stone-400',
+          'hover:bg-stone-100',
+          'hover:bg-stone-50'
+        );
+
+        if (isCurrent) {
+          btn.classList.add(
+            'font-semibold',
+            'text-stone-950',
+            'bg-white',
+            'shadow-xs',
+            'ring-1',
+            'ring-stone-300',
+            'border-l-[3px]',
+            'border-stone-900'
+          );
+        } else {
+          btn.classList.add('border', 'border-transparent');
+          if (hasMaterials) {
+            btn.classList.add('text-stone-800', 'hover:bg-stone-100');
+          } else {
+            btn.classList.add('text-stone-400', 'hover:bg-stone-50');
+          }
+        }
+
+        const badge = btn.querySelector('[data-toc-badge]');
+        if (badge) {
+          badge.classList.remove('bg-white/20', 'text-white', 'bg-stone-900', 'bg-stone-200/80', 'text-stone-700');
+          if (isCurrent) {
+            badge.classList.add('bg-stone-900', 'text-white');
+          } else {
+            badge.classList.add('bg-stone-200/80', 'text-stone-700');
+          }
+        }
       });
     }
 
@@ -802,7 +786,6 @@
                   ? `<span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-stone-900 text-white">${escapeHtml(mat.page)}</span>`
                   : ''
               }
-              ${mat.meta ? `<span class="text-xs text-stone-500">${escapeHtml(mat.meta)}</span>` : ''}
             </div>
             <button
               type="button"
@@ -932,7 +915,6 @@
                     ? `<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-stone-900 text-white">${escapeHtml(mat.page)}</span>`
                     : ''
                 }
-                ${mat.meta ? `<span class="text-xs text-stone-500">${escapeHtml(mat.meta)}</span>` : ''}
               </div>
               <h3 class="text-lg font-bold text-stone-900">${escapeHtml(mat.title)}</h3>
             </div>
@@ -1074,7 +1056,19 @@
                       ${renderBookCover(book, 'card')}
                     </div>
 
-                    <div class="mt-4 flex items-center justify-between gap-2 text-xs text-stone-500">
+                    <div class="mt-4 cursor-pointer" onclick="navigateToBook('${book.id}')">
+                      <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
+                        <span class="font-medium text-stone-700">${escapeHtml(book.category)}</span>
+                        <span>${escapeHtml(book.pubDate)}</span>
+                      </div>
+                      <h2 class="font-serif-kr text-lg sm:text-xl font-bold text-stone-900 mt-1 hover:underline">
+                        ${escapeHtml(book.title)}
+                      </h2>
+                      <p class="text-xs text-stone-600 mt-1 line-clamp-1">${escapeHtml(book.subtitle)}</p>
+                      <p class="text-xs text-stone-500 mt-1.5 line-clamp-1">${escapeHtml(book.authors)}</p>
+                    </div>
+
+                    <div class="mt-4 pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500">
                       <span class="font-bold tracking-wide text-stone-600">위키 자료 하이라이트</span>
                       <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-stone-700 text-white shadow-2xs">
                         <span class="w-1.5 h-1.5 rounded-full bg-stone-200"></span>
@@ -1153,11 +1147,12 @@
           <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
             <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
               <div>
-                <p class="font-serif-kr text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+                <p class="font-serif-kr text-[clamp(1.08rem,5.1vw,1.875rem)] font-bold tracking-tight text-stone-900 whitespace-nowrap">
                   Take heart and look to the horizon!
                 </p>
                 <p class="mt-2.5 text-sm sm:text-base text-stone-600 leading-relaxed max-w-2xl">
-                  때로는 깊게, 때로는 넓게. 호라이즌프레스가 DROP한 도서에 미처 담지 못한 다양한 자료를 위키 자료실에서 확인하세요.
+                  때로는 깊게, 때로는 넓게.<br />
+                  호라이즌프레스가 DROP한 도서에 미처 담지 못한 다양한 자료를 위키 자료실에서 확인하세요.
                 </p>
               </div>
               <div class="w-full md:w-72 shrink-0">
@@ -1301,7 +1296,7 @@
 
         <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <aside class="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
-            <!-- 고정 도서 기본 정보 카드 (내부에 동일 사이즈·동일 간격 고정 이미지 그리드 포함) -->
+            <!-- 고정 도서 기본 정보 카드 (ISBN · 출간일 표시) -->
             <div class="bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-4">
               <div>
                 <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
@@ -1313,9 +1308,15 @@
                 <p class="text-xs text-stone-500 mt-2 pt-2 border-t border-stone-100">${escapeHtml(book.authors)}</p>
               </div>
 
-              <!-- 전환 없는 동일 사이즈·동일 간격 고정 이미지 영역 -->
-              <div class="pt-1">
-                ${renderFixedBookImagesGrid(book)}
+              <div class="pt-3 border-t border-stone-100 grid grid-cols-2 gap-3 text-xs">
+                <div>
+                  <span class="block text-[11px] text-stone-400">ISBN</span>
+                  <span class="font-medium text-stone-800 mt-0.5 block">${escapeHtml(book.isbn || '-')}</span>
+                </div>
+                <div>
+                  <span class="block text-[11px] text-stone-400">출간일</span>
+                  <span class="font-medium text-stone-800 mt-0.5 block">${escapeHtml(book.releaseDate || '-')}</span>
+                </div>
               </div>
             </div>
 
@@ -1330,6 +1331,7 @@
                   자료 보충
                 </span>
               </div>
+
               <div class="space-y-4">
                 ${book.chapters
                   .map(
@@ -1344,6 +1346,9 @@
                           const matCount = materials.length;
                           const hasMaterials = matCount > 0;
 
+                          const activeBtnClass =
+                            'bg-white shadow-xs ring-1 ring-stone-300 border-l-[3px] border-stone-900 text-stone-950 font-semibold';
+
                           return `
                           <li class="rounded-xl transition-colors ${hasMaterials ? 'bg-stone-50/70' : ''}">
                             <button
@@ -1353,18 +1358,16 @@
                               onclick="handleTocClick('${sec.id}', ${hasMaterials})"
                               class="w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
                                 active
-                                  ? 'bg-stone-900 text-white font-semibold'
+                                  ? activeBtnClass
                                   : hasMaterials
-                                  ? 'text-stone-800 hover:bg-stone-100'
-                                  : 'text-stone-400 hover:bg-stone-50'
+                                  ? 'border border-transparent text-stone-800 hover:bg-stone-100'
+                                  : 'border border-transparent text-stone-400 hover:bg-stone-50'
                               }"
                             >
                               <span class="flex items-start gap-1.5 min-w-0">
                                 <span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
                                   hasMaterials
-                                    ? active
-                                      ? 'bg-amber-300'
-                                      : 'bg-stone-700'
+                                    ? 'bg-stone-800'
                                     : 'bg-stone-200'
                                 }"></span>
                                 <span class="line-clamp-2">${escapeHtml(sec.title)}</span>
@@ -1373,9 +1376,9 @@
                                 <span class="text-[10px] font-medium tracking-tight opacity-85">${escapeHtml(sec.pageRange)}</span>
                                 ${
                                   hasMaterials
-                                    ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                    ? `<span data-toc-badge class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                                         active
-                                          ? 'bg-white/20 text-white'
+                                          ? 'bg-stone-900 text-white'
                                           : 'bg-stone-200/80 text-stone-700'
                                       }">${matCount}건</span>`
                                     : ''
