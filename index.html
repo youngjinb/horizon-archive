@@ -673,12 +673,9 @@
           btn.classList.add(
             'font-semibold',
             'text-stone-950',
-            'bg-white',
-            'shadow-xs',
-            'ring-1',
-            'ring-stone-300',
-            'border-l-[3px]',
-            'border-stone-900'
+            'border',
+            'border-stone-900',
+            'bg-stone-50/70'
           );
         } else {
           btn.classList.add('border', 'border-transparent');
@@ -1347,7 +1344,7 @@
                           const hasMaterials = matCount > 0;
 
                           const activeBtnClass =
-                            'bg-white shadow-xs ring-1 ring-stone-300 border-l-[3px] border-stone-900 text-stone-950 font-semibold';
+                            'border border-stone-900 bg-stone-50/70 text-stone-950 font-semibold';
 
                           return `
                           <li class="rounded-xl transition-colors ${hasMaterials ? 'bg-stone-50/70' : ''}">
