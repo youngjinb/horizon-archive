@@ -106,7 +106,8 @@ export async function onRequestGet(context) {
     const materialsBySectionRecordId = new Map();
     for (const rec of materialRecords) {
       const f = rec.fields || {};
-      if (f.published === false) continue;
+      const isPublished = f.published === true || f.Published === true;
+      if (!isPublished) continue;
 
       const linkedSections = Array.isArray(f.section) ? f.section : [];
       const attachmentUrl = normalizeAttachmentUrl(f.attachment);
@@ -153,7 +154,10 @@ export async function onRequestGet(context) {
 
     // 3. 도서(Books) 최종 조립
     const archive = bookRecords
-      .filter((rec) => (rec.fields || {}).published !== false)
+      .filter((rec) => {
+        const f = rec.fields || {};
+        return f.published === true || f.Published === true;
+      })
       .map((rec) => {
         const f = rec.fields || {};
         const coverUrl = normalizeAttachmentUrl(f.coverImage);
