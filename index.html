@@ -56,6 +56,7 @@
     // 1. 브랜드 상수 및 보안 API 엔드포인트 설정
     // =========================================================================
     const STORE_LINK = 'https://mkt.shopping.naver.com/link/683e88a5e625370ec15b0f15';
+    const MORE_READING_URL = 'https://www.generalfox.kr';
     const LOGO_STANDARD_SRC = 'horizon press_Standard (1).png';
     // 브라우저에는 API 키를 절대 넣지 않고 서버리스 중계 경로만 호출합니다.
     const ARCHIVE_API_ENDPOINT = '/api/archive';
@@ -89,14 +90,30 @@
     // =========================================================================
     // 2. 로고 및 표지 렌더링 헬퍼
     // =========================================================================
-    // 투명 여백이 넓은 PNG 로고의 실제 글자 영역만 자동 크롭해 선명하게 표시
+    let CACHED_CROPPED_LOGO_URL = null;
+
+    // 투명 여백이 넓은 PNG 로고의 실제 글자 영역만 자동 크롭해 선명하게 표시 (결과 캐싱으로 깜빡임 방지)
     function autoCropTransparentLogo(imgEl) {
-      if (!imgEl || imgEl.dataset.cropped === 'true') return;
+      if (!imgEl) return;
+      if (CACHED_CROPPED_LOGO_URL) {
+        if (imgEl.src !== CACHED_CROPPED_LOGO_URL) {
+          imgEl.src = CACHED_CROPPED_LOGO_URL;
+        }
+        imgEl.style.opacity = '1';
+        return;
+      }
+      if (imgEl.dataset.cropped === 'true') {
+        imgEl.style.opacity = '1';
+        return;
+      }
       imgEl.dataset.cropped = 'true';
       try {
         const w = imgEl.naturalWidth;
         const h = imgEl.naturalHeight;
-        if (!w || !h) return;
+        if (!w || !h) {
+          imgEl.style.opacity = '1';
+          return;
+        }
 
         const canvas = document.createElement('canvas');
         canvas.width = w;
@@ -130,10 +147,13 @@
           outCanvas.width = sw;
           outCanvas.height = sh;
           outCanvas.getContext('2d').drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-          imgEl.src = outCanvas.toDataURL('image/png');
+          CACHED_CROPPED_LOGO_URL = outCanvas.toDataURL('image/png');
+          imgEl.src = CACHED_CROPPED_LOGO_URL;
         }
       } catch (_e) {
         // 캔버스 접근 제한 시 원본 그대로 유지
+      } finally {
+        imgEl.style.opacity = '1';
       }
     }
 
@@ -176,13 +196,16 @@
           <path d="M314 39C314 34 311 31 306 31C301 31 298 34 298 39C298 45 302 49 307 53C312 57 315 60 315 69C315 75 311 78 306 78C301 78 298 75 298 69" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
         </svg>
       `;
+      const initialSrc = CACHED_CROPPED_LOGO_URL || encodeURI(LOGO_STANDARD_SRC);
+      const initialOpacity = CACHED_CROPPED_LOGO_URL ? '1' : '0';
       return `
         <span class="inline-flex items-center shrink-0">
           <img
-            src="${escapeHtml(encodeURI(LOGO_STANDARD_SRC))}"
+            src="${escapeHtml(initialSrc)}"
             alt="Horizon Press"
+            style="opacity:${initialOpacity};"
             onload="autoCropTransparentLogo(this)"
-            class="${escapeHtml(wordmarkClass)} object-contain select-none"
+            class="${escapeHtml(wordmarkClass)} object-contain select-none transition-opacity duration-150"
             onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='inline-block';"
           />
           ${vectorWordmark}
@@ -1520,20 +1543,38 @@
         <div class="min-h-screen flex flex-col bg-[#FAF9F6] text-stone-900">
           <header class="sticky top-0 z-40 bg-white/95 border-b border-stone-200">
             <div class="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
-              <button
-                type="button"
-                onclick="navigateToCatalog()"
-                class="flex items-center text-left cursor-pointer group"
-              >
-                ${renderBrandLogo('h-7 sm:h-8 w-auto object-contain transition-transform group-hover:scale-105')}
-              </button>
+              <div class="flex items-center gap-6 sm:gap-8">
+                <button
+                  type="button"
+                  onclick="navigateToCatalog()"
+                  class="flex items-center text-left cursor-pointer group"
+                >
+                  ${renderBrandLogo('h-7 sm:h-8 w-auto object-contain transition-transform group-hover:scale-105')}
+                </button>
+
+                <nav aria-label="주요 메뉴" class="flex items-center gap-1 sm:gap-2">
+                  <button
+                    type="button"
+                    onclick="navigateToCatalog()"
+                    class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-stone-950 bg-stone-100 cursor-pointer"
+                  >
+                    위키 자료실
+                  </button>
+                  <a
+                    href="${MORE_READING_URL}"
+                    class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-stone-600 hover:text-stone-950 hover:bg-stone-100 transition-colors"
+                  >
+                    더 읽을거리
+                  </a>
+                </nav>
+              </div>
 
               <div class="flex items-center gap-3">
                 <a
                   href="${STORE_LINK}"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
+                  class="hidden sm:inline-flex px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
                 >
                   호라이즌프레스 스토어 ↗
                 </a>
