@@ -4,15 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Horizon Press — 독자 자료실</title>
-  <!--
-    [호라이즌프레스 독자 자료실 실행 안내]
-1. Airtable + Cloudflare Pages/호스팅 환경에 배포할 때:
-  - /api/archive 엔드포인트를 통해 Airtable 데이터를 안전하게 불러옵니다.
-  - API 토큰은 서버 환경 변수(AIRTABLE_TOKEN)에만 저장되어 브라우저에 노출되지 않습니다.
-2. 로컬에서 단독으로 열어볼 때:
-  - /api/archive 응답이 없으면 아래 DEFAULT_ARCHIVE_DATA가 자동으로 표시됩니다.
-  - 같은 폴더에 horizon press_Standard (1).png, 썸네일_2.jpg, 썸네일 (1)_2.jpg 파일을 두면 로컬 이미지가 표시됩니다.
-  -->
   <!-- Tailwind CSS 로드 -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- 구글 폰트 로드 (Inter, Noto Sans KR, Noto Serif KR, Oswald) -->
@@ -56,6 +47,39 @@
   <div id="app-root"></div>
 
   <script>
+    // =========================================================================
+    // 1. 상수 및 보안 유틸리티
+    // =========================================================================
+    const STORE_LINK = 'https://mkt.shopping.naver.com/link/683e88a5e625370ec15b0f15';
+    const MORE_READING_URL = 'https://www.generalfox.kr';
+    const LOGO_STANDARD_SRC = 'horizon press_Standard (1).png';
+    const ARCHIVE_API_ENDPOINT = '/api/archive';
+
+    function escapeHtml(value) {
+      if (value === null || value === undefined) return '';
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function sanitizeUrl(url, fallback = '#') {
+      if (!url) return fallback;
+      const trimmed = String(url).trim();
+      if (
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('http://') ||
+        trimmed.startsWith('/') ||
+        trimmed.startsWith('./') ||
+        !trimmed.includes(':')
+      ) {
+        return trimmed;
+      }
+      return fallback;
+    }
+
     // =========================================================================
     // 2. 로고, 표지 및 책별 테마 컬러 렌더링 헬퍼
     // =========================================================================
@@ -110,7 +134,6 @@
       return BOOK_THEME_PALETTES.black;
     }
 
-    // 표지 이미지의 대표 색상을 자동 분석해 책별 테마(블랙/레드/골드) 결정
     function detectBookThemeFromCover(book) {
       if (!book || !book.coverImage) return;
       if (COVER_COLOR_CACHE.has(book.id)) {
@@ -175,7 +198,6 @@
       probe.src = imgSrc;
     }
 
-    // 투명 여백이 넓은 PNG 로고의 실제 글자 영역만 자동 크롭해 선명하게 표시 (결과 캐싱으로 깜빡임 방지)
     function autoCropTransparentLogo(imgEl) {
       if (!imgEl) return;
       if (CACHED_CROPPED_LOGO_URL) {
@@ -251,31 +273,18 @@
           role="img"
           aria-label="Horizon Press"
         >
-          <!-- H -->
           <path d="M8 10V78M32 10V78M8 43H32" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt" />
-          <!-- o -->
           <rect x="43" y="31" width="16" height="47" rx="8" stroke="currentColor" stroke-width="4.8" />
-          <!-- r -->
           <path d="M70 31V78M70 43C70 35 74 31 81 31" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <!-- i -->
           <circle cx="91" cy="18" r="3.1" fill="currentColor" />
           <path d="M91 31V78" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <!-- z -->
           <path d="M102 33H120L102 76H120" stroke="currentColor" stroke-width="4.8" stroke-linejoin="miter" stroke-linecap="butt" />
-          <!-- o -->
           <rect x="130" y="31" width="16" height="47" rx="8" stroke="currentColor" stroke-width="4.8" />
-          <!-- n -->
           <path d="M157 78V33H173V78" stroke="currentColor" stroke-width="4.8" stroke-linejoin="miter" stroke-linecap="butt" />
-
-          <!-- P -->
           <path d="M196 78V12H210C217 12 221 18 221 28C221 38 217 44 210 44H196" stroke="currentColor" stroke-width="5.2" stroke-linejoin="miter" stroke-linecap="butt" />
-          <!-- r -->
           <path d="M231 31V78M231 43C231 35 235 31 242 31" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <!-- e -->
           <path d="M250 53H266V40C266 34 263 31 258 31C253 31 250 34 250 40V69C250 75 253 78 258 78C263 78 266 75 266 69" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <!-- s -->
           <path d="M291 39C291 34 288 31 283 31C278 31 275 34 275 39C275 45 279 49 284 53C289 57 292 60 292 69C292 75 288 78 283 78C278 78 275 75 275 69" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <!-- s -->
           <path d="M314 39C314 34 311 31 306 31C301 31 298 34 298 39C298 45 302 49 307 53C312 57 315 60 315 69C315 75 311 78 306 78C301 78 298 75 298 69" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
         </svg>
       `;
@@ -667,7 +676,6 @@
       isComposing: false,
       selectedBookId: archiveBooks[0] ? archiveBooks[0].id : null,
       activeSectionId: null,
-      detailFilterType: '전체',
       dataSource: 'default' // 'airtable' | 'default'
     };
 
@@ -695,7 +703,6 @@
 
       state.view = 'detail';
       state.selectedBookId = book.id;
-      state.detailFilterType = '전체';
 
       const allSections = book.chapters.flatMap((ch) => ch.sections);
       const firstSectionWithMaterials = allSections.find((sec) => sec.materials && sec.materials.length > 0);
@@ -728,12 +735,6 @@
 
     function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       state.activeSectionId = sectionId;
-      if (state.detailFilterType !== '전체') {
-        state.detailFilterType = '전체';
-        renderApp();
-        setTimeout(() => scrollToMaterialCard(sectionId, matIdx, smooth), 60);
-        return;
-      }
 
       const targetCard = document.getElementById(`mat-${sectionId}-${matIdx}`);
       const targetSec = document.getElementById(`sec-${sectionId}`);
@@ -778,13 +779,6 @@
 
     function handleTocClick(sectionId, hasMaterials) {
       if (hasMaterials) {
-        if (state.detailFilterType !== '전체') {
-          state.detailFilterType = '전체';
-          state.activeSectionId = sectionId;
-          renderApp();
-          setTimeout(() => scrollToSection(sectionId, true), 60);
-          return;
-        }
         scrollToSection(sectionId, true);
       } else {
         state.activeSectionId = sectionId;
@@ -794,65 +788,8 @@
     }
 
     // =========================================================================
-    // 5. 자료 카드 및 모달 (책 표지 컬러 연동 + 콘텐츠 자유 조합)
+    // 5. 자료 카드 및 모달 (유형 태그 배지 제거 · 책 표지 컬러 연동 · 자유 조합)
     // =========================================================================
-    function getTypeBadgeStyle(type, bookTheme = null) {
-      if (bookTheme && (type === 'quote' || type === 'memo')) {
-        return bookTheme.badgeBg;
-      }
-      switch (type) {
-        case 'chart':
-          return 'bg-amber-50 text-amber-800 border-amber-200';
-        case 'quote':
-          return 'bg-rose-50 text-rose-800 border-rose-200';
-        case 'memo':
-          return 'bg-violet-50 text-violet-800 border-violet-200';
-        case 'video':
-          return 'bg-sky-50 text-sky-800 border-sky-200';
-        case 'pdf':
-          return 'bg-emerald-50 text-emerald-800 border-emerald-200';
-        default:
-          return 'bg-stone-100 text-stone-700 border-stone-200';
-      }
-    }
-
-    function getTypeDotColor(type, bookTheme = null) {
-      if (bookTheme && (type === 'quote' || type === 'memo')) {
-        return bookTheme.dotColor;
-      }
-      switch (type) {
-        case 'chart':
-          return 'bg-amber-500';
-        case 'quote':
-          return 'bg-rose-500';
-        case 'memo':
-          return 'bg-violet-500';
-        case 'video':
-          return 'bg-sky-500';
-        case 'pdf':
-          return 'bg-emerald-500';
-        default:
-          return 'bg-stone-400';
-      }
-    }
-
-    function getTypeLabel(type) {
-      switch (type) {
-        case 'chart':
-          return '도표·데이터';
-        case 'quote':
-          return '원문·인용';
-        case 'memo':
-          return '메모';
-        case 'video':
-          return '영상·클립';
-        case 'pdf':
-          return '부록·자료';
-        default:
-          return '보충 자료';
-      }
-    }
-
     function hasExtraModalContent(mat) {
       const alreadyShownInCard = Boolean(mat.quoteText) || Boolean(mat.chartData);
       if (alreadyShownInCard) return false;
@@ -874,9 +811,6 @@
         >
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
             <div class="flex items-center gap-2">
-              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border ${getTypeBadgeStyle(mat.type, bookTheme)}">
-                ${escapeHtml(getTypeLabel(mat.type))}
-              </span>
               ${
                 mat.page
                   ? `<span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-300">${escapeHtml(mat.page)}</span>`
@@ -1023,16 +957,15 @@
         <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-stone-200">
           <div class="flex items-start justify-between gap-4 pb-4 border-b border-stone-100">
             <div>
-              <div class="flex items-center gap-2 mb-2">
-                <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded border ${getTypeBadgeStyle(mat.type, bookTheme)}">
-                  ${escapeHtml(getTypeLabel(mat.type))}
-                </span>
-                ${
-                  mat.page
-                    ? `<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-stone-100 text-stone-700 border border-stone-300">${escapeHtml(mat.page)}</span>`
-                    : ''
-                }
-              </div>
+              ${
+                mat.page
+                  ? `
+                <div class="flex items-center gap-2 mb-2">
+                  <span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-stone-100 text-stone-700 border border-stone-300">${escapeHtml(mat.page)}</span>
+                </div>
+              `
+                  : ''
+              }
               <h3 class="text-lg font-bold text-stone-900">${escapeHtml(mat.title)}</h3>
             </div>
             <button
@@ -1098,7 +1031,7 @@
     }
 
     // =========================================================================
-    // 6. 카탈로그 화면 (카드 형식)
+    // 6. 카탈로그 화면 (원본 2열 카드 형식 그대로 유지)
     // =========================================================================
     function getFilteredBooks() {
       const q = state.searchQuery.trim().toLowerCase();
@@ -1160,7 +1093,6 @@
                   sec.materials.map((mat) => ({
                     sectionId: sec.id,
                     pageLabel: mat.page || sec.pageRange,
-                    type: mat.type,
                     title: mat.title
                   }))
                 )
@@ -1206,10 +1138,8 @@
                               onclick="navigateToBook('${book.id}', '${item.sectionId}')"
                               class="w-full text-left flex items-center justify-between gap-2 group cursor-pointer py-0.5"
                             >
-                              <span class="flex items-center gap-1.5 min-w-0">
-                                <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white border border-stone-200 text-stone-600">
-                                  ${escapeHtml(getTypeLabel(item.type))}
-                                </span>
+                              <span class="flex items-center gap-2 min-w-0">
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0 bg-stone-400"></span>
                                 <span class="text-xs font-medium text-stone-800 group-hover:text-stone-950 group-hover:underline truncate">
                                   ${escapeHtml(item.title)}
                                 </span>
@@ -1354,7 +1284,7 @@
     }
 
     // =========================================================================
-    // 7. 상세 화면 (위키 형식)
+    // 7. 상세 화면 (원본 위키 형식 그대로 유지 · 자료 유형 필터 바만 제거)
     // =========================================================================
     function renderDetailView() {
       const book = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
@@ -1372,8 +1302,6 @@
           }))
         )
       );
-
-      const filterTypes = ['전체', 'chart', 'quote', 'memo', 'video', 'pdf'];
 
       return `
         <div class="bg-white border-b border-stone-200">
@@ -1519,7 +1447,7 @@
                                       class="w-full text-left flex items-center justify-between gap-1.5 py-1 px-1.5 rounded-md text-[11px] text-stone-600 hover:text-stone-950 hover:bg-stone-100/90 transition-colors cursor-pointer group"
                                     >
                                       <span class="flex items-center gap-1.5 min-w-0">
-                                        <span class="w-1.5 h-1.5 rounded-full shrink-0 ${getTypeDotColor(mat.type, bookTheme)}"></span>
+                                        <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor}"></span>
                                         <span class="truncate group-hover:underline">${escapeHtml(mat.title)}</span>
                                       </span>
                                       ${
@@ -1550,39 +1478,11 @@
           </aside>
 
           <main class="lg:col-span-8 space-y-8">
-            <div class="bg-white border border-stone-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-              <span class="text-xs font-semibold text-stone-700">자료 유형 필터</span>
-              <div class="flex flex-wrap items-center gap-1.5">
-                ${filterTypes
-                  .map((t) => {
-                    const active = state.detailFilterType === t;
-                    const label = t === '전체' ? '전체 자료' : getTypeLabel(t);
-                    return `
-                    <button
-                      type="button"
-                      onclick="setDetailFilterType('${t}')"
-                      class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-stone-900 text-white'
-                          : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                      }"
-                    >
-                      ${escapeHtml(label)}
-                    </button>
-                  `;
-                  })
-                  .join('')}
-              </div>
-            </div>
-
             ${book.chapters
               .map((ch) => {
                 const sectionsHtml = ch.sections
                   .map((sec) => {
-                    const visibleMaterials =
-                      state.detailFilterType === '전체'
-                        ? sec.materials
-                        : sec.materials.filter((m) => m.type === state.detailFilterType);
+                    const visibleMaterials = Array.isArray(sec.materials) ? sec.materials : [];
 
                     if (visibleMaterials.length === 0) return '';
 
@@ -1622,11 +1522,6 @@
           </main>
         </div>
       `;
-    }
-
-    function setDetailFilterType(type) {
-      state.detailFilterType = type;
-      renderApp();
     }
 
     // =========================================================================
