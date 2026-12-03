@@ -32,7 +32,7 @@
     html {
       scrollbar-gutter: stable;
     }
-    
+
     body {
       font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background-color: var(--bg-paper);
@@ -750,7 +750,9 @@
         case 'chart':
           return 'bg-amber-50 text-amber-800 border-amber-200';
         case 'quote':
-          return 'bg-stone-100 text-stone-800 border-stone-300';
+          return 'bg-rose-50 text-rose-800 border-rose-200';
+        case 'memo':
+          return 'bg-violet-50 text-violet-800 border-violet-200';
         case 'video':
           return 'bg-sky-50 text-sky-800 border-sky-200';
         case 'pdf':
@@ -765,7 +767,9 @@
         case 'chart':
           return 'bg-amber-500';
         case 'quote':
-          return 'bg-stone-600';
+          return 'bg-rose-500';
+        case 'memo':
+          return 'bg-violet-500';
         case 'video':
           return 'bg-sky-500';
         case 'pdf':
@@ -780,7 +784,9 @@
         case 'chart':
           return '도표·데이터';
         case 'quote':
-          return '원문·메모';
+          return '원문·인용';
+        case 'memo':
+          return '메모';
         case 'video':
           return '영상·클립';
         case 'pdf':
@@ -790,10 +796,23 @@
       }
     }
 
+    function hasExtraModalContent(mat) {
+      // 카드에 이미 quoteText나 chartData가 모두 출력된 경우에는 추가 모달 내용이 없음
+      const alreadyShownInCard =
+        ((mat.type === 'quote' || mat.type === 'memo') && Boolean(mat.quoteText)) ||
+        (mat.type === 'chart' && Boolean(mat.chartData));
+      if (alreadyShownInCard) return false;
+
+      // 그 외에 긴 설명(3줄 이상 분량)이나 추가 상세 텍스트가 있을 때만 '자세히 보기' 노출
+      const descLen = (mat.description || '').trim().length;
+      return descLen > 140;
+    }
+
     function renderMaterialItem(mat, bookId, sectionId, matIdx) {
       const encodedPayload = encodeURIComponent(JSON.stringify(mat));
       const directUrl = `#book/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
       const safeExtUrl = mat.externalUrl ? sanitizeUrl(mat.externalUrl, '') : '';
+      const showDetailBtn = hasExtraModalContent(mat);
 
       return `
         <article
@@ -807,7 +826,7 @@
               </span>
               ${
                 mat.page
-                  ? `<span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-stone-900 text-white">${escapeHtml(mat.page)}</span>`
+                  ? `<span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-300">${escapeHtml(mat.page)}</span>`
                   : ''
               }
             </div>
@@ -824,9 +843,11 @@
           <p class="text-sm text-stone-600 leading-relaxed mb-4">${escapeHtml(mat.description)}</p>
 
           ${
-            mat.type === 'quote' && mat.quoteText
+            (mat.type === 'quote' || mat.type === 'memo') && mat.quoteText
               ? `
-            <blockquote class="mb-4 p-4 rounded-lg bg-stone-50 border-l-4 border-stone-600 text-sm text-stone-800 leading-relaxed whitespace-pre-line">
+            <blockquote class="mb-4 p-4 rounded-lg ${
+              mat.type === 'memo' ? 'bg-violet-50/50 border-l-4 border-violet-400' : 'bg-stone-50 border-l-4 border-stone-600'
+            } text-sm text-stone-800 leading-relaxed whitespace-pre-line">
               ${escapeHtml(mat.quoteText)}
             </blockquote>
           `
@@ -860,29 +881,41 @@
               : ''
           }
 
-          <div class="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onclick="openMaterialModal('${encodedPayload}')"
-              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors cursor-pointer"
-            >
-              자세히 보기
-            </button>
-            ${
-              safeExtUrl
-                ? `
-              <a
-                href="${escapeHtml(safeExtUrl)}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
-              >
-                외부 자료 열기 ↗
-              </a>
-            `
-                : ''
-            }
-          </div>
+          ${
+            showDetailBtn || safeExtUrl
+              ? `
+            <div class="flex flex-wrap items-center gap-2.5">
+              ${
+                showDetailBtn
+                  ? `
+                <button
+                  type="button"
+                  onclick="openMaterialModal('${encodedPayload}')"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                >
+                  자세히 보기
+                </button>
+              `
+                  : ''
+              }
+              ${
+                safeExtUrl
+                  ? `
+                <a
+                  href="${escapeHtml(safeExtUrl)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                >
+                  외부 자료 열기 ↗
+                </a>
+              `
+                  : ''
+              }
+            </div>
+          `
+              : ''
+          }
         </article>
       `;
     }
@@ -909,7 +942,7 @@
       const safeExtUrl = mat.externalUrl ? sanitizeUrl(mat.externalUrl, '') : '';
 
       const extraBody =
-        mat.type === 'quote' && mat.quoteText
+        (mat.type === 'quote' || mat.type === 'memo') && mat.quoteText
           ? `<div class="mt-4 p-4 rounded-lg bg-stone-50 border border-stone-200 text-sm text-stone-800 whitespace-pre-line leading-relaxed">${escapeHtml(mat.quoteText)}</div>`
           : mat.type === 'chart' && mat.chartData
           ? `
@@ -936,7 +969,7 @@
                 </span>
                 ${
                   mat.page
-                    ? `<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-stone-900 text-white">${escapeHtml(mat.page)}</span>`
+                    ? `<span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-stone-100 text-stone-700 border border-stone-300">${escapeHtml(mat.page)}</span>`
                     : ''
                 }
               </div>
@@ -1277,7 +1310,7 @@
         )
       );
 
-      const filterTypes = ['전체', 'chart', 'quote', 'video', 'pdf'];
+      const filterTypes = ['전체', 'chart', 'quote', 'memo', 'video', 'pdf'];
 
       return `
         <div class="bg-white border-b border-stone-200">
