@@ -57,44 +57,123 @@
 
   <script>
     // =========================================================================
-    // 1. 브랜드 상수 및 보안 API 엔드포인트 설정
-    // =========================================================================
-    const STORE_LINK = 'https://mkt.shopping.naver.com/link/683e88a5e625370ec15b0f15';
-    const MORE_READING_URL = 'https://www.generalfox.kr';
-    const LOGO_STANDARD_SRC = 'horizon press_Standard (1).png';
-    // 브라우저에는 API 키를 절대 넣지 않고 서버리스 중계 경로만 호출합니다.
-    const ARCHIVE_API_ENDPOINT = '/api/archive';
-
-    function escapeHtml(value) {
-      if (value === null || value === undefined) return '';
-      return String(value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    // 외부 URL 프로토콜 검증 (http/https 및 상대경로만 허용)
-    function sanitizeUrl(url, fallback = '#') {
-      if (!url) return fallback;
-      const trimmed = String(url).trim();
-      if (
-        trimmed.startsWith('https://') ||
-        trimmed.startsWith('http://') ||
-        trimmed.startsWith('/') ||
-        trimmed.startsWith('./') ||
-        !trimmed.includes(':')
-      ) {
-        return trimmed;
-      }
-      return fallback;
-    }
-
-    // =========================================================================
-    // 2. 로고 및 표지 렌더링 헬퍼
+    // 2. 로고, 표지 및 책별 테마 컬러 렌더링 헬퍼
     // =========================================================================
     let CACHED_CROPPED_LOGO_URL = null;
+    const COVER_COLOR_CACHE = new Map();
+
+    const BOOK_THEME_PALETTES = {
+      black: {
+        name: 'black',
+        badgeBg: 'bg-zinc-900 text-stone-100 border-zinc-800',
+        dotColor: 'bg-zinc-900',
+        quoteBg: 'bg-stone-100/80 border-stone-300/90 border-l-zinc-900',
+        quoteMark: 'text-zinc-400',
+        memoBg: 'bg-zinc-50/90 border-zinc-200 border-l-zinc-700',
+        activeBorder: 'border-zinc-900 bg-stone-100/70 text-stone-950 font-semibold',
+        activeBadge: 'bg-zinc-900 text-white'
+      },
+      red: {
+        name: 'red',
+        badgeBg: 'bg-[#7C231D]/10 text-[#7C231D] border-[#7C231D]/25',
+        dotColor: 'bg-[#7C231D]',
+        quoteBg: 'bg-rose-50/55 border-rose-200/80 border-l-[#7C231D]',
+        quoteMark: 'text-[#7C231D]/45',
+        memoBg: 'bg-red-50/45 border-red-200/70 border-l-[#991B1B]',
+        activeBorder: 'border-[#7C231D] bg-rose-50/50 text-stone-950 font-semibold',
+        activeBadge: 'bg-[#7C231D] text-white'
+      },
+      gold: {
+        name: 'gold',
+        badgeBg: 'bg-amber-50 text-amber-900 border-amber-300/80',
+        dotColor: 'bg-amber-600',
+        quoteBg: 'bg-amber-50/50 border-amber-200/80 border-l-amber-600',
+        quoteMark: 'text-amber-500/60',
+        memoBg: 'bg-yellow-50/50 border-amber-200/70 border-l-amber-500',
+        activeBorder: 'border-amber-700 bg-amber-50/55 text-stone-950 font-semibold',
+        activeBadge: 'bg-amber-700 text-white'
+      }
+    };
+
+    function resolveBookTheme(book) {
+      if (!book) return BOOK_THEME_PALETTES.black;
+      if (book.detectedTheme && BOOK_THEME_PALETTES[book.detectedTheme]) {
+        return BOOK_THEME_PALETTES[book.detectedTheme];
+      }
+      const cls = String(book.coverThemeClass || '').toLowerCase();
+      if (cls.includes('7c231d') || cls.includes('red') || cls.includes('rose') || cls.includes('crimson')) {
+        return BOOK_THEME_PALETTES.red;
+      }
+      if (cls.includes('amber') || cls.includes('gold') || cls.includes('yellow')) {
+        return BOOK_THEME_PALETTES.gold;
+      }
+      return BOOK_THEME_PALETTES.black;
+    }
+
+    // 표지 이미지의 대표 색상을 자동 분석해 책별 테마(블랙/레드/골드) 결정
+    function detectBookThemeFromCover(book) {
+      if (!book || !book.coverImage) return;
+      if (COVER_COLOR_CACHE.has(book.id)) {
+        book.detectedTheme = COVER_COLOR_CACHE.get(book.id);
+        return;
+      }
+
+      const safeSrc = sanitizeUrl(book.coverImage, '');
+      if (!safeSrc) return;
+      const imgSrc = safeSrc.startsWith('http://') || safeSrc.startsWith('https://') ? safeSrc : encodeURI(safeSrc);
+
+      const probe = new Image();
+      probe.crossOrigin = 'anonymous';
+      probe.onload = function () {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 32;
+          canvas.height = 32;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(probe, 0, 0, 32, 32);
+          const pixels = ctx.getImageData(0, 0, 32, 32).data;
+
+          let rSum = 0, gSum = 0, bSum = 0, weightedCount = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            const r = pixels[i];
+            const g = pixels[i + 1];
+            const b = pixels[i + 2];
+            const max = Math.max(r, g, b);
+            const min = Math.min(r, g, b);
+            const sat = max === 0 ? 0 : (max - min) / max;
+            const weight = 1 + sat * 3;
+            rSum += r * weight;
+            gSum += g * weight;
+            bSum += b * weight;
+            weightedCount += weight;
+          }
+
+          if (weightedCount > 0) {
+            const avgR = rSum / weightedCount;
+            const avgG = gSum / weightedCount;
+            const avgB = bSum / weightedCount;
+
+            let detected = 'black';
+            if (avgR > 115 && avgR > avgG * 1.45 && avgR > avgB * 1.45) {
+              detected = 'red';
+            } else if (avgR > 140 && avgG > 105 && avgB < 95) {
+              detected = 'gold';
+            }
+
+            COVER_COLOR_CACHE.set(book.id, detected);
+            if (book.detectedTheme !== detected) {
+              book.detectedTheme = detected;
+              if (state.view === 'detail' && state.selectedBookId === book.id) {
+                renderApp();
+              }
+            }
+          }
+        } catch (_e) {
+          // CORS 제한 이미지의 경우 coverThemeClass 기반 테마 유지
+        }
+      };
+      probe.src = imgSrc;
+    }
 
     // 투명 여백이 넓은 PNG 로고의 실제 글자 영역만 자동 크롭해 선명하게 표시 (결과 캐싱으로 깜빡임 방지)
     function autoCropTransparentLogo(imgEl) {
@@ -673,54 +752,26 @@
     }
 
     function updateActiveNavHighlight(sectionId) {
+      const currentBook = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
+      const theme = resolveBookTheme(currentBook);
+
       document.querySelectorAll('[data-nav-section]').forEach((btn) => {
         const isCurrent = btn.getAttribute('data-nav-section') === sectionId;
         const hasMaterials = btn.getAttribute('data-has-materials') === 'true';
 
-        btn.classList.remove(
-          'bg-stone-900',
-          'text-white',
-          'font-semibold',
-          'bg-white',
-          'text-stone-950',
-          'shadow-xs',
-          'ring-1',
-          'ring-stone-300',
-          'border-l-[3px]',
-          'border-stone-900',
-          'border',
-          'border-transparent',
-          'text-stone-800',
-          'text-stone-400',
-          'hover:bg-stone-100',
-          'hover:bg-stone-50'
+        btn.className = 'w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ' + (
+          isCurrent
+            ? `border ${theme.activeBorder}`
+            : hasMaterials
+            ? 'border border-transparent text-stone-800 hover:bg-stone-100'
+            : 'border border-transparent text-stone-400 hover:bg-stone-50'
         );
-
-        if (isCurrent) {
-          btn.classList.add(
-            'font-semibold',
-            'text-stone-950',
-            'border',
-            'border-stone-900',
-            'bg-stone-50/70'
-          );
-        } else {
-          btn.classList.add('border', 'border-transparent');
-          if (hasMaterials) {
-            btn.classList.add('text-stone-800', 'hover:bg-stone-100');
-          } else {
-            btn.classList.add('text-stone-400', 'hover:bg-stone-50');
-          }
-        }
 
         const badge = btn.querySelector('[data-toc-badge]');
         if (badge) {
-          badge.classList.remove('bg-white/20', 'text-white', 'bg-stone-900', 'bg-stone-200/80', 'text-stone-700');
-          if (isCurrent) {
-            badge.classList.add('bg-stone-900', 'text-white');
-          } else {
-            badge.classList.add('bg-stone-200/80', 'text-stone-700');
-          }
+          badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold ' + (
+            isCurrent ? theme.activeBadge : 'bg-stone-200/80 text-stone-700'
+          );
         }
       });
     }
@@ -743,9 +794,12 @@
     }
 
     // =========================================================================
-    // 5. 자료 카드 및 모달
+    // 5. 자료 카드 및 모달 (책 표지 컬러 연동 + 콘텐츠 자유 조합)
     // =========================================================================
-    function getTypeBadgeStyle(type) {
+    function getTypeBadgeStyle(type, bookTheme = null) {
+      if (bookTheme && (type === 'quote' || type === 'memo')) {
+        return bookTheme.badgeBg;
+      }
       switch (type) {
         case 'chart':
           return 'bg-amber-50 text-amber-800 border-amber-200';
@@ -762,7 +816,10 @@
       }
     }
 
-    function getTypeDotColor(type) {
+    function getTypeDotColor(type, bookTheme = null) {
+      if (bookTheme && (type === 'quote' || type === 'memo')) {
+        return bookTheme.dotColor;
+      }
       switch (type) {
         case 'chart':
           return 'bg-amber-500';
@@ -797,22 +854,18 @@
     }
 
     function hasExtraModalContent(mat) {
-      // 카드에 이미 quoteText나 chartData가 모두 출력된 경우에는 추가 모달 내용이 없음
-      const alreadyShownInCard =
-        ((mat.type === 'quote' || mat.type === 'memo') && Boolean(mat.quoteText)) ||
-        (mat.type === 'chart' && Boolean(mat.chartData));
+      const alreadyShownInCard = Boolean(mat.quoteText) || Boolean(mat.chartData);
       if (alreadyShownInCard) return false;
-
-      // 그 외에 긴 설명(3줄 이상 분량)이나 추가 상세 텍스트가 있을 때만 '자세히 보기' 노출
       const descLen = (mat.description || '').trim().length;
       return descLen > 140;
     }
 
-    function renderMaterialItem(mat, bookId, sectionId, matIdx) {
+    function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
       const encodedPayload = encodeURIComponent(JSON.stringify(mat));
       const directUrl = `#book/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
       const safeExtUrl = mat.externalUrl ? sanitizeUrl(mat.externalUrl, '') : '';
       const showDetailBtn = hasExtraModalContent(mat);
+      const isMemoType = mat.type === 'memo';
 
       return `
         <article
@@ -821,7 +874,7 @@
         >
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
             <div class="flex items-center gap-2">
-              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border ${getTypeBadgeStyle(mat.type)}">
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium border ${getTypeBadgeStyle(mat.type, bookTheme)}">
                 ${escapeHtml(getTypeLabel(mat.type))}
               </span>
               ${
@@ -840,22 +893,22 @@
           </div>
 
           <h4 class="text-base font-bold text-stone-900 mb-1.5">${escapeHtml(mat.title)}</h4>
-          <p class="text-sm text-stone-600 leading-relaxed mb-4">${escapeHtml(mat.description)}</p>
-
           ${
-            mat.type === 'quote' && mat.quoteText
-              ? `<blockquote class="mb-4 px-5 py-4 rounded-xl bg-rose-50/45 border border-rose-200/70 border-l-4 border-l-rose-400 text-stone-800 relative"><div class="flex items-start gap-2.5"><span class="font-serif-kr text-2xl leading-none text-rose-300 select-none shrink-0 mt-0.5">“</span><div class="font-serif-kr text-[14.5px] leading-[1.85] text-stone-800 whitespace-pre-line">${escapeHtml(String(mat.quoteText).trim())}</div></div></blockquote>`
+            mat.description
+              ? `<p class="text-sm text-stone-600 leading-relaxed mb-4 whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>`
               : ''
           }
 
           ${
-            mat.type === 'memo' && mat.quoteText
-              ? `<div class="mb-4 px-4 py-3.5 rounded-xl bg-violet-50/55 border border-violet-200/70 border-l-4 border-l-violet-400 text-sm text-stone-800 leading-relaxed whitespace-pre-line">${escapeHtml(String(mat.quoteText).trim())}</div>`
+            mat.quoteText
+              ? isMemoType
+                ? `<div class="mb-4 px-4 py-3.5 rounded-xl border border-l-4 ${bookTheme.memoBg} text-sm text-stone-800 leading-relaxed whitespace-pre-line">${escapeHtml(String(mat.quoteText).trim())}</div>`
+                : `<blockquote class="mb-4 px-5 py-4 rounded-xl border border-l-4 ${bookTheme.quoteBg} text-stone-800 relative"><div class="flex items-start gap-2.5"><span class="font-serif-kr text-2xl leading-none ${bookTheme.quoteMark} select-none shrink-0 mt-0.5">“</span><div class="font-serif-kr text-[14.5px] leading-[1.85] text-stone-800 whitespace-pre-line">${escapeHtml(String(mat.quoteText).trim())}</div></div></blockquote>`
               : ''
           }
 
           ${
-            mat.type === 'chart' && mat.chartData
+            mat.chartData
               ? `
             <div class="mb-4 overflow-x-auto border border-stone-200 rounded-lg">
               <table class="w-full text-xs text-left border-collapse">
@@ -929,6 +982,9 @@
         return;
       }
 
+      const currentBook = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
+      const bookTheme = resolveBookTheme(currentBook);
+
       const existing = document.getElementById('material-modal');
       if (existing) existing.remove();
 
@@ -941,30 +997,34 @@
 
       const safeExtUrl = mat.externalUrl ? sanitizeUrl(mat.externalUrl, '') : '';
 
-      const extraBody =
-        (mat.type === 'quote' || mat.type === 'memo') && mat.quoteText
-          ? `<div class="mt-4 p-4 rounded-lg bg-stone-50 border border-stone-200 text-sm text-stone-800 whitespace-pre-line leading-relaxed">${escapeHtml(mat.quoteText)}</div>`
-          : mat.type === 'chart' && mat.chartData
-          ? `
-            <div class="mt-4 overflow-x-auto border border-stone-200 rounded-lg">
-              <table class="w-full text-xs text-left border-collapse">
-                <thead class="bg-stone-50 text-stone-700 border-b border-stone-200">
-                  <tr>${mat.chartData.headers.map((h) => `<th class="py-2 px-3 font-semibold">${escapeHtml(h)}</th>`).join('')}</tr>
-                </thead>
-                <tbody class="divide-y divide-stone-100 text-stone-700">
-                  ${mat.chartData.rows.map((r) => `<tr>${r.map((c) => `<td class="py-2 px-3">${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}
-                </tbody>
-              </table>
-            </div>
-          `
-          : `<p class="mt-4 text-xs text-stone-500 bg-stone-50 p-3 rounded-lg border border-stone-200">상세 원문 및 첨부 파일은 외부 자료 링크에서 확인하실 수 있습니다.</p>`;
+      const blocks = [];
+      if (mat.quoteText) {
+        blocks.push(
+          `<div class="mt-4 p-4 rounded-xl border border-l-4 ${mat.type === 'memo' ? bookTheme.memoBg : bookTheme.quoteBg} text-sm text-stone-800 whitespace-pre-line leading-relaxed">${escapeHtml(String(mat.quoteText).trim())}</div>`
+        );
+      }
+      if (mat.chartData) {
+        blocks.push(`
+          <div class="mt-4 overflow-x-auto border border-stone-200 rounded-lg">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="bg-stone-50 text-stone-700 border-b border-stone-200">
+                <tr>${mat.chartData.headers.map((h) => `<th class="py-2 px-3 font-semibold">${escapeHtml(h)}</th>`).join('')}</tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100 text-stone-700">
+                ${mat.chartData.rows.map((r) => `<tr>${r.map((c) => `<td class="py-2 px-3">${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        `);
+      }
+      const extraBody = blocks.join('');
 
       modal.innerHTML = `
         <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-stone-200">
           <div class="flex items-start justify-between gap-4 pb-4 border-b border-stone-100">
             <div>
               <div class="flex items-center gap-2 mb-2">
-                <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded border ${getTypeBadgeStyle(mat.type)}">
+                <span class="inline-block text-xs font-medium px-2.5 py-0.5 rounded border ${getTypeBadgeStyle(mat.type, bookTheme)}">
                   ${escapeHtml(getTypeLabel(mat.type))}
                 </span>
                 ${
@@ -984,7 +1044,7 @@
               ✕
             </button>
           </div>
-          <p class="mt-4 text-sm text-stone-700 leading-relaxed">${escapeHtml(mat.description)}</p>
+          ${mat.description ? `<p class="mt-4 text-sm text-stone-700 leading-relaxed whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>` : ''}
           ${extraBody}
           <div class="mt-6 flex items-center justify-end gap-2 pt-4 border-t border-stone-100">
             ${
@@ -1300,6 +1360,9 @@
       const book = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
       if (!book) return renderCatalogView();
 
+      detectBookThemeFromCover(book);
+      const bookTheme = resolveBookTheme(book);
+
       const allMaterialsFlat = book.chapters.flatMap((ch) =>
         ch.sections.flatMap((sec) =>
           (sec.materials || []).map((mat) => ({
@@ -1403,8 +1466,7 @@
                           const matCount = materials.length;
                           const hasMaterials = matCount > 0;
 
-                          const activeBtnClass =
-                            'border border-stone-900 bg-stone-50/70 text-stone-950 font-semibold';
+                          const activeBtnClass = `border ${bookTheme.activeBorder}`;
 
                           return `
                           <li class="rounded-xl transition-colors ${hasMaterials ? 'bg-stone-50/70' : ''}">
@@ -1424,7 +1486,7 @@
                               <span class="flex items-start gap-1.5 min-w-0">
                                 <span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
                                   hasMaterials
-                                    ? 'bg-stone-800'
+                                    ? bookTheme.dotColor
                                     : 'bg-stone-200'
                                 }"></span>
                                 <span class="line-clamp-2">${escapeHtml(sec.title)}</span>
@@ -1435,7 +1497,7 @@
                                   hasMaterials
                                     ? `<span data-toc-badge class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                                         active
-                                          ? 'bg-stone-900 text-white'
+                                          ? bookTheme.activeBadge
                                           : 'bg-stone-200/80 text-stone-700'
                                       }">${matCount}건</span>`
                                     : ''
@@ -1457,7 +1519,7 @@
                                       class="w-full text-left flex items-center justify-between gap-1.5 py-1 px-1.5 rounded-md text-[11px] text-stone-600 hover:text-stone-950 hover:bg-stone-100/90 transition-colors cursor-pointer group"
                                     >
                                       <span class="flex items-center gap-1.5 min-w-0">
-                                        <span class="w-1.5 h-1.5 rounded-full shrink-0 ${getTypeDotColor(mat.type)}"></span>
+                                        <span class="w-1.5 h-1.5 rounded-full shrink-0 ${getTypeDotColor(mat.type, bookTheme)}"></span>
                                         <span class="truncate group-hover:underline">${escapeHtml(mat.title)}</span>
                                       </span>
                                       ${
@@ -1537,7 +1599,7 @@
                         </div>
                         <div class="space-y-3">
                           ${visibleMaterials
-                            .map((mat, matIdx) => renderMaterialItem(mat, book.id, sec.id, matIdx))
+                            .map((mat, matIdx) => renderMaterialItem(mat, book.id, sec.id, matIdx, bookTheme))
                             .join('')}
                         </div>
                       </div>
