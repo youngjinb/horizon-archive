@@ -55,15 +55,70 @@ async function fetchAllRecords(baseId, token, tableName, sortField = 'order') {
 
 function parseChartJson(raw) {
   if (!raw) return null;
-  if (typeof raw === 'object') return raw;
-  try {
-    const parsed = JSON.parse(String(raw));
-    if (parsed && Array.isArray(parsed.headers) && Array.isArray(parsed.rows)) {
-      return parsed;
-    }
-  } catch (_e) {
-    // JSON 형식이 아니면 무시
+  if (typeof raw === 'object' && Array.isArray(raw.headers) && Array.isArray(raw.rows)) {
+    return raw;
   }
+
+  const text = String(raw).trim();
+  if (!text) return null;
+
+  // 1. 기존 JSON 형식 지원
+  if (text.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && Array.isArray(parsed.headers) && Array.isArray(parsed.rows)) {
+        return parsed;
+      }
+    } catch (_e) {
+      // JSON 파싱 실패 시 아래 표 텍스트 파싱으로 진행
+    }
+  }
+
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  if (lines.length < 2) return null;
+
+  // 2. 마크다운 표 형식 지원 (예: | 항목 | 수치 |)
+  if (lines[0].includes('|')) {
+    const parsePipeRow = (line) =>
+      line
+        .replace(/^\|/, '')
+        .replace(/\|$/, '')
+        .split('|')
+        .map((cell) => cell.trim());
+
+    const headers = parsePipeRow(lines[0]);
+    const rows = [];
+
+    for (let i = 1; i < lines.length; i++) {
+      // 구분선(| --- | --- |) 건너뛰기
+      if (/^\|?[\s:-]+\|[\s|:-]*$/.test(lines[i])) continue;
+      const cells = parsePipeRow(lines[i]);
+      if (cells.length > 0) {
+        rows.push(headers.map((_, idx) => cells[idx] ?? ''));
+      }
+    }
+
+    if (headers.length > 0 && rows.length > 0) {
+      return { headers, rows };
+    }
+  }
+
+  // 3. 엑셀·구글시트에서 드래그 복사한 탭(TSV) 구분 표 지원
+  if (lines[0].includes('\t')) {
+    const headers = lines[0].split('\t').map((c) => c.trim());
+    const rows = lines.slice(1).map((line) => {
+      const cells = line.split('\t').map((c) => c.trim());
+      return headers.map((_, idx) => cells[idx] ?? '');
+    });
+    if (headers.length > 0 && rows.length > 0) {
+      return { headers, rows };
+    }
+  }
+
   return null;
 }
 
