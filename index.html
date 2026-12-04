@@ -3,1695 +3,1421 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Horizon Press — 독자 자료실</title>
-  <!-- Tailwind CSS 로드 -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- 구글 폰트 로드 (Inter, Noto Sans KR, Noto Serif KR, Oswald) -->
+  <title>HORIZON PRESS (호라이즌프레스) — 도서 미리보기 및 위키 아카이브</title>
+
+  <!-- Google Fonts: 명조(Noto Serif KR) 및 고딕(Noto Sans KR) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@600;700&family=Oswald:wght@500;600;700&display=swap"
-    rel="stylesheet"
-  />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- PDF.js (디자이너 제공 원본 PDF 파일 무제한 렌더링용) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#FAF9F6',
+            paperSub: '#F3F1EB',
+            ink: '#111111',
+            inkMuted: '#555555',
+            inkLight: '#888888',
+            hairline: '#E5E3DC',
+          },
+          fontFamily: {
+            serif: ['"Noto Serif KR"', 'Georgia', 'serif'],
+            sans: ['"Noto Sans KR"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
   <style>
-    :root {
-      --bg-paper: #FAF9F6;
-      --ink-black: #111111;
-      --accent-gray: #4B5563;
-    }
-
-    html {
-      scrollbar-gutter: stable;
-    }
-
+    /* 호라이즌프레스 고유 질감 및 기본 설정 */
     body {
-      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      background-color: var(--bg-paper);
-      color: var(--ink-black);
-      margin: 0;
-      padding: 0;
-      overflow-x: hidden;
+      background-color: #FAF9F6;
+      color: #111111;
+      font-family: 'Noto Sans KR', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      word-break: keep-all;
     }
 
-    .font-serif-kr {
-      font-family: 'Noto Serif KR', Georgia, serif;
+    /* 책 표지 입체감 및 책등 그림자 효과 */
+    .book-cover-frame {
+      position: relative;
+      box-shadow:
+        0 18px 36px -12px rgba(17, 17, 17, 0.16),
+        0 4px 12px -2px rgba(17, 17, 17, 0.08);
+      border-radius: 3px 6px 6px 3px;
+      overflow: hidden;
+      background: #F4F2EC;
+      border: 1px solid #DFDDD4;
     }
 
-    .font-display {
-      font-family: 'Oswald', 'Inter', sans-serif;
+    .book-cover-frame::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 14px;
+      background: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0.35) 0%,
+        rgba(17, 17, 17, 0.08) 35%,
+        rgba(255, 255, 255, 0.25) 65%,
+        rgba(17, 17, 17, 0.04) 100%
+      );
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* 펼침면 중앙 책골(Gutter) 음영 */
+    .spread-gutter {
+      background: linear-gradient(
+        90deg,
+        rgba(17, 17, 17, 0) 0%,
+        rgba(17, 17, 17, 0.04) 47%,
+        rgba(17, 17, 17, 0.13) 50%,
+        rgba(17, 17, 17, 0.04) 53%,
+        rgba(17, 17, 17, 0) 100%
+      );
+    }
+
+    /* 플립북 뷰어 확장/축소 전환 애니메이션 (짧고 정갈한 0.35s) */
+    .viewer-shell {
+      transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: top right;
+    }
+
+    /* 페이지 넘김 전환 효과 */
+    @keyframes pageTurnNext {
+      0% {
+        opacity: 0.45;
+        transform: perspective(1200px) rotateY(6deg) translateX(8px);
+      }
+      100% {
+        opacity: 1;
+        transform: perspective(1200px) rotateY(0deg) translateX(0);
+      }
+    }
+
+    @keyframes pageTurnPrev {
+      0% {
+        opacity: 0.45;
+        transform: perspective(1200px) rotateY(-6deg) translateX(-8px);
+      }
+      100% {
+        opacity: 1;
+        transform: perspective(1200px) rotateY(0deg) translateX(0);
+      }
+    }
+
+    .animate-turn-next {
+      animation: pageTurnNext 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .animate-turn-prev {
+      animation: pageTurnPrev 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 아코디언 부드러운 개폐 */
+    .accordion-content {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .accordion-item.open .accordion-content {
+      grid-template-rows: 1fr;
+    }
+    .accordion-inner {
+      overflow: hidden;
+    }
+    .accordion-chevron {
+      transition: transform 0.25s ease;
+    }
+    .accordion-item.open .accordion-chevron {
+      transform: rotate(180deg);
+    }
+
+    /* 좌측 사이드바 모드 연동형 차례 드로어 (위키 자료실 모드 시 부드럽게 확장) */
+    .toc-drawer {
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      margin-top: 0;
+      padding-top: 0;
+      border-top-width: 0;
+      transition:
+        max-height 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.3s ease,
+        margin-top 0.35s ease,
+        padding-top 0.35s ease;
+    }
+    .toc-drawer.expanded {
+      max-height: 460px;
+      opacity: 1;
+      margin-top: 1.25rem;
+      padding-top: 1.25rem;
+      border-top-width: 1px;
+    }
+
+    /* 우측 위키 챕터 하이라이트 애니메이션 */
+    @keyframes chapterFlash {
+      0% { background-color: rgba(17, 17, 17, 0.06); }
+      100% { background-color: transparent; }
+    }
+    .chapter-highlight {
+      animation: chapterFlash 1.1s ease-out;
+    }
+
+    /* 전체화면 모드 스타일 */
+    .viewer-fullscreen {
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 60 !important;
+      border-radius: 0 !important;
+      margin: 0 !important;
+      max-width: 100vw !important;
+      height: 100vh !important;
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+      background-color: #F3F1EB !important;
     }
   </style>
 </head>
-<body>
-  <!-- 앱 마운트 루트 -->
-  <div id="app-root"></div>
+<body class="min-h-screen flex flex-col selection:bg-ink selection:text-paper">
 
-  <script>
-    // =========================================================================
-    // 1. 상수 및 보안 유틸리티
-    // =========================================================================
-    const STORE_LINK = 'https://mkt.shopping.naver.com/link/683e88a5e625370ec15b0f15';
-    const MORE_READING_URL = 'https://www.generalfox.kr';
-    const LOGO_STANDARD_SRC = 'horizon press_Standard (1).png';
-    const ARCHIVE_API_ENDPOINT = '/api/archive';
+  <!-- 1. 상단 미니멀 헤더 (기존 호라이즌프레스 브랜드 톤 유지) -->
+  <header class="w-full border-b border-hairline bg-paper/95 backdrop-blur-sm sticky top-0 z-30">
+    <div class="max-w-[1280px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+      <a href="#" class="font-serif text-base sm:text-lg tracking-tight font-semibold text-ink flex items-center gap-2">
+        <span>HORIZON PRESS</span>
+        <span class="text-xs sm:text-sm font-normal text-inkMuted">(호라이즌프레스)</span>
+      </a>
 
-    function escapeHtml(value) {
-      if (value === null || value === undefined) return '';
-      return String(value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
+      <nav aria-label="주 메뉴" class="flex items-center gap-6 sm:gap-8 text-xs sm:text-sm tracking-wide text-inkMuted">
+        <a href="#books" onclick="switchMode('preview')" class="text-ink font-medium border-b border-ink pb-0.5">BOOKS</a>
+        <a href="#archive-section" onclick="switchMode('wiki')" class="hover:text-ink transition-colors">WIKI 자료실</a>
+        <a href="https://smartstore.naver.com/horizonpress" target="_blank" rel="noopener noreferrer" class="hover:text-ink transition-colors">ABOUT ↗</a>
+      </nav>
+    </div>
+  </header>
 
-    function sanitizeUrl(url, fallback = '#') {
-      if (!url) return fallback;
-      const trimmed = String(url).trim();
-      if (
-        trimmed.startsWith('https://') ||
-        trimmed.startsWith('http://') ||
-        trimmed.startsWith('/') ||
-        trimmed.startsWith('./') ||
-        !trimmed.includes(':')
-      ) {
-        return trimmed;
-      }
-      return fallback;
-    }
+  <!-- 2. 메인 2단 컨테이너 (좌측 고정 사이드바 + 우측 가변 아카이브 영역) -->
+  <main class="flex-1 w-full max-w-[1280px] mx-auto px-5 sm:px-8 py-8 sm:py-12">
+    <div class="flex flex-col lg:flex-row items-start gap-10 lg:gap-12">
 
-    // =========================================================================
-    // 2. 로고, 표지 및 책별 테마 컬러 렌더링 헬퍼
-    // =========================================================================
-    let CACHED_CROPPED_LOGO_URL = null;
-    const COVER_COLOR_CACHE = new Map();
-
-    const BOOK_THEME_PALETTES = {
-      black: {
-        name: 'black',
-        badgeBg: 'bg-zinc-900 text-stone-100 border-zinc-800',
-        dotColor: 'bg-zinc-900',
-        quoteBg: 'bg-stone-100/80 border-stone-300/90 border-l-zinc-900',
-        quoteMark: 'text-zinc-400',
-        memoBg: 'bg-zinc-50/90 border-zinc-200 border-l-zinc-700',
-        activeBorder: 'border-zinc-900 bg-stone-100/70 text-stone-950 font-semibold',
-        activeBadge: 'bg-zinc-900 text-white'
-      },
-      red: {
-        name: 'red',
-        badgeBg: 'bg-[#7C231D]/10 text-[#7C231D] border-[#7C231D]/25',
-        dotColor: 'bg-[#7C231D]',
-        quoteBg: 'bg-rose-50/55 border-rose-200/80 border-l-[#7C231D]',
-        quoteMark: 'text-[#7C231D]/45',
-        memoBg: 'bg-red-50/45 border-red-200/70 border-l-[#991B1B]',
-        activeBorder: 'border-[#7C231D] bg-rose-50/50 text-stone-950 font-semibold',
-        activeBadge: 'bg-[#7C231D] text-white'
-      },
-      gold: {
-        name: 'gold',
-        badgeBg: 'bg-amber-50 text-amber-900 border-amber-300/80',
-        dotColor: 'bg-amber-600',
-        quoteBg: 'bg-amber-50/50 border-amber-200/80 border-l-amber-600',
-        quoteMark: 'text-amber-500/60',
-        memoBg: 'bg-yellow-50/50 border-amber-200/70 border-l-amber-500',
-        activeBorder: 'border-amber-700 bg-amber-50/55 text-stone-950 font-semibold',
-        activeBadge: 'bg-amber-700 text-white'
-      }
-    };
-
-    function resolveBookTheme(book) {
-      if (!book) return BOOK_THEME_PALETTES.black;
-      if (book.detectedTheme && BOOK_THEME_PALETTES[book.detectedTheme]) {
-        return BOOK_THEME_PALETTES[book.detectedTheme];
-      }
-      const cls = String(book.coverThemeClass || '').toLowerCase();
-      if (cls.includes('7c231d') || cls.includes('red') || cls.includes('rose') || cls.includes('crimson')) {
-        return BOOK_THEME_PALETTES.red;
-      }
-      if (cls.includes('amber') || cls.includes('gold') || cls.includes('yellow')) {
-        return BOOK_THEME_PALETTES.gold;
-      }
-      return BOOK_THEME_PALETTES.black;
-    }
-
-    function detectBookThemeFromCover(book) {
-      if (!book || !book.coverImage) return;
-      if (COVER_COLOR_CACHE.has(book.id)) {
-        book.detectedTheme = COVER_COLOR_CACHE.get(book.id);
-        return;
-      }
-
-      const safeSrc = sanitizeUrl(book.coverImage, '');
-      if (!safeSrc) return;
-      const imgSrc = safeSrc.startsWith('http://') || safeSrc.startsWith('https://') ? safeSrc : encodeURI(safeSrc);
-
-      const probe = new Image();
-      probe.crossOrigin = 'anonymous';
-      probe.onload = function () {
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = 32;
-          canvas.height = 32;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(probe, 0, 0, 32, 32);
-          const pixels = ctx.getImageData(0, 0, 32, 32).data;
-
-          let rSum = 0, gSum = 0, bSum = 0, weightedCount = 0;
-          for (let i = 0; i < pixels.length; i += 4) {
-            const r = pixels[i];
-            const g = pixels[i + 1];
-            const b = pixels[i + 2];
-            const max = Math.max(r, g, b);
-            const min = Math.min(r, g, b);
-            const sat = max === 0 ? 0 : (max - min) / max;
-            const weight = 1 + sat * 3;
-            rSum += r * weight;
-            gSum += g * weight;
-            bSum += b * weight;
-            weightedCount += weight;
-          }
-
-          if (weightedCount > 0) {
-            const avgR = rSum / weightedCount;
-            const avgG = gSum / weightedCount;
-            const avgB = bSum / weightedCount;
-
-            let detected = 'black';
-            if (avgR > 115 && avgR > avgG * 1.45 && avgR > avgB * 1.45) {
-              detected = 'red';
-            } else if (avgR > 140 && avgG > 105 && avgB < 95) {
-              detected = 'gold';
-            }
-
-            COVER_COLOR_CACHE.set(book.id, detected);
-            if (book.detectedTheme !== detected) {
-              book.detectedTheme = detected;
-              if (state.view === 'detail' && state.selectedBookId === book.id) {
-                renderApp();
-              }
-            }
-          }
-        } catch (_e) {
-          // CORS 제한 이미지의 경우 coverThemeClass 기반 테마 유지
-        }
-      };
-      probe.src = imgSrc;
-    }
-
-    function autoCropTransparentLogo(imgEl) {
-      if (!imgEl) return;
-      if (CACHED_CROPPED_LOGO_URL) {
-        if (imgEl.src !== CACHED_CROPPED_LOGO_URL) {
-          imgEl.src = CACHED_CROPPED_LOGO_URL;
-        }
-        imgEl.style.opacity = '1';
-        return;
-      }
-      if (imgEl.dataset.cropped === 'true') {
-        imgEl.style.opacity = '1';
-        return;
-      }
-      imgEl.dataset.cropped = 'true';
-      try {
-        const w = imgEl.naturalWidth;
-        const h = imgEl.naturalHeight;
-        if (!w || !h) {
-          imgEl.style.opacity = '1';
-          return;
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(imgEl, 0, 0);
-
-        const data = ctx.getImageData(0, 0, w, h).data;
-        let minX = w, minY = h, maxX = -1, maxY = -1;
-
-        for (let y = 0; y < h; y++) {
-          for (let x = 0; x < w; x++) {
-            const alpha = data[(y * w + x) * 4 + 3];
-            if (alpha > 12) {
-              if (x < minX) minX = x;
-              if (x > maxX) maxX = x;
-              if (y < minY) minY = y;
-              if (y > maxY) maxY = y;
-            }
-          }
-        }
-
-        if (maxX > minX && maxY > minY) {
-          const pad = 2;
-          const sx = Math.max(0, minX - pad);
-          const sy = Math.max(0, minY - pad);
-          const sw = Math.min(w - sx, maxX - minX + 1 + pad * 2);
-          const sh = Math.min(h - sy, maxY - minY + 1 + pad * 2);
-
-          const outCanvas = document.createElement('canvas');
-          outCanvas.width = sw;
-          outCanvas.height = sh;
-          outCanvas.getContext('2d').drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-          CACHED_CROPPED_LOGO_URL = outCanvas.toDataURL('image/png');
-          imgEl.src = CACHED_CROPPED_LOGO_URL;
-        }
-      } catch (_e) {
-        // 캔버스 접근 제한 시 원본 그대로 유지
-      } finally {
-        imgEl.style.opacity = '1';
-      }
-    }
-
-    function renderWordmarkExtract(wordmarkClass = 'h-7 w-auto') {
-      const vectorWordmark = `
-        <svg
-          style="display:none; shape-rendering:geometricPrecision;"
-          class="${escapeHtml(wordmarkClass)} text-stone-950 select-none"
-          viewBox="0 0 318 88"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          role="img"
-          aria-label="Horizon Press"
-        >
-          <path d="M8 10V78M32 10V78M8 43H32" stroke="currentColor" stroke-width="5.2" stroke-linecap="butt" />
-          <rect x="43" y="31" width="16" height="47" rx="8" stroke="currentColor" stroke-width="4.8" />
-          <path d="M70 31V78M70 43C70 35 74 31 81 31" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <circle cx="91" cy="18" r="3.1" fill="currentColor" />
-          <path d="M91 31V78" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <path d="M102 33H120L102 76H120" stroke="currentColor" stroke-width="4.8" stroke-linejoin="miter" stroke-linecap="butt" />
-          <rect x="130" y="31" width="16" height="47" rx="8" stroke="currentColor" stroke-width="4.8" />
-          <path d="M157 78V33H173V78" stroke="currentColor" stroke-width="4.8" stroke-linejoin="miter" stroke-linecap="butt" />
-          <path d="M196 78V12H210C217 12 221 18 221 28C221 38 217 44 210 44H196" stroke="currentColor" stroke-width="5.2" stroke-linejoin="miter" stroke-linecap="butt" />
-          <path d="M231 31V78M231 43C231 35 235 31 242 31" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <path d="M250 53H266V40C266 34 263 31 258 31C253 31 250 34 250 40V69C250 75 253 78 258 78C263 78 266 75 266 69" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <path d="M291 39C291 34 288 31 283 31C278 31 275 34 275 39C275 45 279 49 284 53C289 57 292 60 292 69C292 75 288 78 283 78C278 78 275 75 275 69" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-          <path d="M314 39C314 34 311 31 306 31C301 31 298 34 298 39C298 45 302 49 307 53C312 57 315 60 315 69C315 75 311 78 306 78C301 78 298 75 298 69" stroke="currentColor" stroke-width="4.8" stroke-linecap="butt" />
-        </svg>
-      `;
-      const initialSrc = CACHED_CROPPED_LOGO_URL || encodeURI(LOGO_STANDARD_SRC);
-      const initialOpacity = CACHED_CROPPED_LOGO_URL ? '1' : '0';
-      return `
-        <span class="inline-flex items-center shrink-0">
-          <img
-            src="${escapeHtml(initialSrc)}"
-            alt="Horizon Press"
-            style="opacity:${initialOpacity};"
-            onload="autoCropTransparentLogo(this)"
-            class="${escapeHtml(wordmarkClass)} object-contain select-none transition-opacity duration-150"
-            onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='inline-block';"
-          />
-          ${vectorWordmark}
-        </span>
-      `;
-    }
-
-    function renderBrandLogo(imgClass = 'h-8 w-auto object-contain') {
-      return `
-        <span class="inline-flex items-center">
-          ${renderWordmarkExtract(imgClass)}
-        </span>
-      `;
-    }
-
-    function renderBookCover(book, mode = 'card', imageOverride = null) {
-      const heightClass =
-        mode === 'card' || mode === 'card-horizontal'
-          ? 'aspect-[4661/3642] w-full'
-          : mode === 'detail'
-          ? 'aspect-square w-full'
-          : 'h-60 w-full';
-      const activeSlide = imageOverride || {
-        src: book.coverImage,
-        label: book.category,
-        caption: book.title,
-        subCaption: book.subtitle,
-        footerText: book.authors,
-        themeClass: book.coverThemeClass
-      };
-
-      const fallbackCard =
-        mode === 'detail' || mode === 'card-horizontal' || mode === 'card'
-          ? `
-            <div class="${heightClass} rounded-xl ${escapeHtml(activeSlide.themeClass || book.coverThemeClass)} p-4 flex flex-col justify-between relative overflow-hidden border border-stone-800/20">
-              <div class="flex items-center justify-between text-[11px] tracking-widest opacity-80">
-                <span>${escapeHtml(activeSlide.label || book.category)}</span>
-                <span>${escapeHtml(book.pubDate)}</span>
+      <!-- [좌측 고정 영역] 간결한 서지 정보 & 구매 링크 + 모드 연동형 차례 드로어 -->
+      <aside class="w-full lg:w-[285px] xl:w-[300px] shrink-0 lg:sticky lg:top-24">
+        <div class="border border-hairline rounded-lg bg-paper p-6">
+          <!-- 도서 표지 (위키 모드에서는 컴팩트하게 조절 가능하도록 transition 부여) -->
+          <div id="sidebarCoverWrap" class="w-40 sm:w-44 lg:w-full max-w-[205px] mx-auto mb-5 transition-all duration-300">
+            <div class="book-cover-frame aspect-[1/1.44] flex flex-col justify-between p-5 select-none">
+              <div class="text-[10px] tracking-[0.18em] uppercase text-inkLight font-sans">
+                HORIZON ARCHIVE 04
               </div>
-              <div>
-                <p class="font-serif-kr text-lg font-bold leading-snug line-clamp-2">${escapeHtml(activeSlide.caption || book.title)}</p>
-                <p class="text-xs opacity-80 mt-1 line-clamp-1">${escapeHtml(activeSlide.subCaption || book.subtitle)}</p>
+              <div class="my-auto py-3.5 border-y border-ink/15">
+                <p class="font-serif text-lg font-semibold leading-snug text-ink tracking-tight">
+                  사유의 지층과<br />자본의 문법
+                </p>
+                <p class="mt-2 text-[11px] text-inkMuted font-serif">
+                  불확실성의 시대를 읽는 단단한 시선
+                </p>
               </div>
-              <span class="text-[11px] opacity-75 truncate pt-2 border-t border-current/15">${escapeHtml(activeSlide.footerText || book.authors)}</span>
-            </div>
-          `
-          : `
-            <div class="${heightClass} rounded-xl ${escapeHtml(activeSlide.themeClass || book.coverThemeClass)} p-5 flex flex-col justify-between relative overflow-hidden border border-stone-800/20">
-              <div class="flex items-center justify-between text-[11px] tracking-widest opacity-80">
-                <span>${escapeHtml(activeSlide.label || book.category)}</span>
-                <span>${escapeHtml(book.pubDate)}</span>
-              </div>
-              <div>
-                <p class="font-serif-kr text-xl font-bold leading-snug">${escapeHtml(activeSlide.caption || book.title)}</p>
-                <p class="text-xs opacity-80 mt-1">${escapeHtml(activeSlide.subCaption || book.subtitle)}</p>
-              </div>
-              <div class="flex items-center justify-between text-[11px] opacity-75 pt-2 border-t border-current/15">
-                <span>${escapeHtml(activeSlide.footerText || book.authors)}</span>
+              <div class="flex items-center justify-between text-[10px] text-inkMuted font-sans">
+                <span>호라이즌프레스</span>
+                <span>초판 1쇄</span>
               </div>
             </div>
-          `;
-
-      if (!activeSlide.src) {
-        return fallbackCard;
-      }
-
-      const radiusClass = mode === 'detail' ? 'rounded-lg' : 'rounded-xl';
-      const safeSrc = sanitizeUrl(activeSlide.src, '');
-      const imgSrc = safeSrc.startsWith('http://') || safeSrc.startsWith('https://') ? safeSrc : encodeURI(safeSrc);
-
-      return `
-        <div class="${heightClass} ${radiusClass} overflow-hidden bg-stone-900 border border-stone-200 relative">
-          <img
-            src="${escapeHtml(imgSrc)}"
-            alt="${escapeHtml(book.title)} — ${escapeHtml(activeSlide.label || '표지')}"
-            data-fallback="${escapeHtml(fallbackCard)}"
-            class="w-full h-full object-cover object-center select-none pointer-events-none"
-            onerror="if (this.dataset.fallback) { this.outerHTML = this.dataset.fallback; }"
-          />
-        </div>
-      `;
-    }
-
-    // =========================================================================
-    // 3. 기본 내장 데이터 (Airtable 연동 전 / 로컬 단독 실행 시 자동 폴백)
-    // =========================================================================
-    const DEFAULT_ARCHIVE_DATA = [
-      {
-        id: 'lessons-from-the-titans',
-        title: '지름길은 없다',
-        subtitle: '위대한 산업재 기업이 전하는 장기 승자의 길 (Lessons from the Titans)',
-        authors: '스콧 데이비스 · 카터 코플런드 · 랍 워트하이머 지음 | generalfox(변영진) 옮김',
-        category: '경영·투자',
-        pubDate: '호라이즌프레스',
-        isbn: '979-11-992746-0-0',
-        releaseDate: '2025년 06월',
-        storeUrl: 'https://mkt.shopping.naver.com/link/683e8a3ce625370ec15b0f23',
-        coverImage: '썸네일_2.jpg',
-        coverThemeClass: 'bg-zinc-950 text-stone-100',
-        summary:
-          '장기 복리 성과를 만들어 온 대표 산업재 기업들의 자본 배분과 운영 시스템 사례를 지면 너머의 표와 원문 비교, 강연 노트로 보충합니다.',
-        chapters: [
-          {
-            chapterTitle: '들어가며. 왜 산업재 기업인가',
-            sections: [
-              {
-                id: 'titans-intro',
-                title: '평범해 보이는 산업에서 탄생한 압도적 복리 승자들',
-                pageRange: 'p.14–27',
-                materials: []
-              }
-            ]
-          },
-          {
-            chapterTitle: '1부. 자본 배분과 운영 시스템',
-            sections: [
-              {
-                id: 'titans-sec1',
-                title: '운영 시스템 정착과 수익성 지표 비교 (다나허)',
-                pageRange: 'p.28–83',
-                materials: [
-                  {
-                    type: 'chart',
-                    page: 'p.42',
-                    title: '운영 시스템 도입 전후 수익성 요약 비교표',
-                    meta: 'p.42 보충 데이터',
-                    description:
-                      '본문에서 다룬 운영 시스템 정착 과정의 핵심 개념을 독자가 한눈에 대조할 수 있도록 정리한 요약표입니다.',
-                    chartData: {
-                      headers: ['구분', '중점 과제', '핵심 지표', '비고'],
-                      rows: [
-                        ['초기 정착기', '현장 표준화 및 낭비 제거', '납기 준수율 · 재고 회전', '본문 1부 참고'],
-                        ['확장기', '인수 기업 운영 모델 이식', '영업이익률 개선폭', '통합 일정 관리'],
-                        ['성숙기', '지속적 개선 문화 내재화', '잉여현금흐름 전환율', '장기 추적 항목']
-                      ]
-                    }
-                  },
-                  {
-                    type: 'quote',
-                    page: 'p.61',
-                    title: 'DBS(다나허 비즈니스 시스템) 현장 운영 원칙 메모',
-                    meta: 'p.61 핵심 요약',
-                    description:
-                      '단발성 컨설팅이 아닌 현장 직원 스스로 문제를 정의하고 개선 사이클을 돌리는 핵심 습관 정리입니다.',
-                    quoteText:
-                      '• 정책 전개(Policy Deployment): 최상위 전략 목표를 현장 단위의 실행 과제로 분해\n• 일일 관리(Daily Management): 매일 핵심 지표를 점검하고 편차 발생 시 즉시 원인 규명'
-                  }
-                ]
-              },
-              {
-                id: 'titans-sec2',
-                title: '니치 시장과 현금흐름 중심 인수 전략 (로퍼 · 트랜스다임)',
-                pageRange: 'p.84–117',
-                materials: []
-              },
-              {
-                id: 'titans-sec3',
-                title: '산업재 포트폴리오 재편 사례 대조 (허니웰 · 유나이티드 테크놀로지스)',
-                pageRange: 'p.118–175',
-                materials: [
-                  {
-                    type: 'quote',
-                    page: 'p.142',
-                    title: '사업 포트폴리오 점검 질문 체크리스트',
-                    meta: 'p.142 독서 메모',
-                    description:
-                      '각 기업의 사업 구조 재편 맥락을 읽을 때 함께 대조해 볼 수 있는 핵심 점검 항목입니다.',
-                    quoteText:
-                      '1. 해당 사업부는 독자적인 경쟁 우위와 가격 결정력을 보유하고 있는가?\n2. 추가 자본을 투입할 때 기대 수익률이 자본비용을 상회하는가?\n3. 그룹 전체의 운영 역량이 해당 사업부의 성과에 실질적으로 기여하는가?'
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            chapterTitle: '2부. 현장 리더십과 장기 실행',
-            sections: [
-              {
-                id: 'titans-sec4',
-                title: '사이클 산업의 자본 규율과 규모화 (유나이티드 렌털스 · 캐터필러)',
-                pageRange: 'p.176–244',
-                materials: []
-              },
-              {
-                id: 'titans-sec5',
-                title: '제국의 흥망과 거버넌스의 교훈 (GE · 보잉)',
-                pageRange: 'p.245–379',
-                materials: [
-                  {
-                    type: 'video',
-                    page: 'p.298',
-                    title: '산업재 장기 투자 프레임워크 해설 안내',
-                    meta: 'p.298 참고 자료',
-                    description:
-                      '책에서 다루는 산업재 비즈니스 모델의 특징과 리스크 점검 포인트를 복습할 수 있는 참고 링크입니다.',
-                    externalUrl: 'https://mkt.shopping.naver.com/link/683e8a3ce625370ec15b0f23'
-                  }
-                ]
-              },
-              {
-                id: 'titans-sec6',
-                title: '독자용 복습 및 기업 분석 템플릿',
-                pageRange: 'p.380–412',
-                materials: [
-                  {
-                    type: 'pdf',
-                    page: 'p.388',
-                    title: '산업재 기업 분석 노트 구성안',
-                    meta: 'p.388 부록 가이드',
-                    description:
-                      '관심 기업을 직접 조사할 때 경영진 발언, 현금흐름, 사업부별 마진 추이를 기록하기 위한 정리 양식입니다.'
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      {
-        id: 'the-score-takes-care-of-itself',
-        title: '성적은 알아서 따라온다',
-        subtitle: 'NFL 전설의 감독 빌 월시의 리더십 (The Score Takes Care of Itself)',
-        authors: '빌 월시 · 스티브 제이미슨 · 크레이그 월시 지음',
-        category: '리더십·스포츠',
-        pubDate: '호라이즌프레스',
-        isbn: '979-11-992746-1-7',
-        releaseDate: '2026년 04월',
-        storeUrl: 'https://mkt.shopping.naver.com/link/69dc80405090d3336822b141',
-        coverImage: '썸네일 (1)_2.jpg',
-        coverThemeClass: 'bg-[#7C231D] text-stone-100',
-        summary:
-          '결과(점수)가 아니라 과정과 기준(표준)에 집중했던 빌 월시의 리더십 철학을 표와 메모, 독서 가이드로 정리했습니다.',
-        chapters: [
-          {
-            chapterTitle: '프롤로그. 가장 어두운 출발선에서',
-            sections: [
-              {
-                id: 'walsh-sec0',
-                title: '2승 14패 팀을 맡으며 가장 먼저 바꾼 것',
-                pageRange: 'p.12–33',
-                materials: []
-              }
-            ]
-          },
-          {
-            chapterTitle: '1부. 기준과 표준 세우기',
-            sections: [
-              {
-                id: 'walsh-sec1',
-                title: '조직 표준(Standard of Performance) 설계',
-                pageRange: 'p.34–71',
-                materials: [
-                  {
-                    type: 'chart',
-                    page: 'p.41',
-                    title: '결과 중심 접근 vs 표준 중심 접근 비교',
-                    meta: 'p.41 보충 도표',
-                    description:
-                      '단기 스코어에 일희일비하기보다 일상적 행동 기준을 명확히 하는 방식의 차이를 정리했습니다.',
-                    chartData: {
-                      headers: ['구분', '초점', '일상 실행 기준', '기대 효과'],
-                      rows: [
-                        ['결과 중심', '최종 성적·수치', '단기 압박에 따른 흔들림', '변동성 확대'],
-                        ['표준 중심', '행동·디테일·규율', '훈련·소통·준비 과정의 일관성', '지속 가능한 경쟁력']
-                      ]
-                    }
-                  },
-                  {
-                    type: 'quote',
-                    page: 'p.56',
-                    title: '실행 기준(Standard of Performance) 5대 체크 항목',
-                    meta: 'p.56 현장 가이드',
-                    description:
-                      '구단 내 모든 구성원(코치·선수·프런트)에게 동일하게 적용했던 행동 규율 요약입니다.',
-                    quoteText:
-                      '1. 연습과 회의 시작 전 철저한 사전 준비\n2. 모든 구성원에 대한 상호 존중과 전문적 태도\n3. 실수 발생 시 감정적 비난 대신 즉각적인 교정 훈련'
-                  }
-                ]
-              },
-              {
-                id: 'walsh-sec2',
-                title: '디테일에 대한 집착과 사소한 습관의 힘',
-                pageRange: 'p.72–108',
-                materials: []
-              },
-              {
-                id: 'walsh-sec3',
-                title: '현장 소통과 디테일 기록',
-                pageRange: 'p.109–153',
-                materials: [
-                  {
-                    type: 'quote',
-                    page: 'p.124',
-                    title: '빌 월시 리더십 핵심 문장 노트',
-                    meta: 'p.124 발췌 메모',
-                    description:
-                      '팀 문화와 개인의 준비 태도를 돌아볼 때 다시 읽어볼 만한 핵심 주제 요약입니다.',
-                    quoteText:
-                      '“점수는 과정이 제대로 작동할 때 따라오는 결과다.”\n— 준비의 밀도와 기준의 일관성을 점검하는 독서 노트'
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            chapterTitle: '2부. 위기 대응과 문화 유지',
-            sections: [
-              {
-                id: 'walsh-sec4',
-                title: '패배 이후의 감정 통제와 다음 플레이 준비',
-                pageRange: 'p.154–187',
-                materials: []
-              },
-              {
-                id: 'walsh-sec5',
-                title: '승부처에서의 침착함과 실행력',
-                pageRange: 'p.188–231',
-                materials: [
-                  {
-                    type: 'video',
-                    page: 'p.205',
-                    title: '리더십 사례 스터디 가이드',
-                    meta: 'p.205 참고 링크',
-                    description:
-                      '변화하는 환경 속에서 팀의 원칙을 유지하는 방법을 살펴볼 수 있는 출판사 안내 페이지입니다.',
-                    externalUrl: 'https://mkt.shopping.naver.com/link/69dc80405090d3336822b141'
-                  }
-                ]
-              },
-              {
-                id: 'walsh-sec6',
-                title: '승계 계획과 후계 리더 육성',
-                pageRange: 'p.232–275',
-                materials: []
-              },
-              {
-                id: 'walsh-sec7',
-                title: '팀·조직 적용을 위한 회고 질문',
-                pageRange: 'p.276–304',
-                materials: [
-                  {
-                    type: 'pdf',
-                    page: 'p.289',
-                    title: '월간 표준 점검 워크시트 구성',
-                    meta: 'p.289 부록 가이드',
-                    description:
-                      '우리 팀이 지키기로 한 기준이 실제 업무 현장에서 어떻게 실행되고 있는지 점검하기 위한 회고 항목입니다.'
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
-    ];
-
-    let archiveBooks = [...DEFAULT_ARCHIVE_DATA];
-
-    function getTotalMaterialCount(book) {
-      if (!book || !Array.isArray(book.chapters)) return 0;
-      return book.chapters.reduce((bookAcc, chapter) => {
-        const sectionSum = (chapter.sections || []).reduce((secAcc, section) => {
-          return secAcc + (Array.isArray(section.materials) ? section.materials.length : 0);
-        }, 0);
-        return bookAcc + sectionSum;
-      }, 0);
-    }
-
-    // =========================================================================
-    // 4. 상태 및 라우팅
-    // =========================================================================
-    const state = {
-      view: 'catalog',
-      selectedCategory: '전체',
-      searchQuery: '',
-      isComposing: false,
-      selectedBookId: archiveBooks[0] ? archiveBooks[0].id : null,
-      activeSectionId: null,
-      dataSource: 'default' // 'airtable' | 'default'
-    };
-
-    function safeUpdateHash(newHash) {
-      try {
-        if (window.location.hash !== newHash) {
-          window.history.replaceState(null, '', newHash);
-        }
-      } catch (_e) {
-        // 샌드박스 환경에서는 해시 변경 생략
-      }
-    }
-
-    function navigateToCatalog() {
-      state.view = 'catalog';
-      state.activeSectionId = null;
-      safeUpdateHash('#catalog');
-      renderApp();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    function navigateToBook(bookId, sectionId = null) {
-      const book = archiveBooks.find((b) => b.id === bookId) || archiveBooks[0];
-      if (!book) return;
-
-      state.view = 'detail';
-      state.selectedBookId = book.id;
-
-      const allSections = book.chapters.flatMap((ch) => ch.sections);
-      const firstSectionWithMaterials = allSections.find((sec) => sec.materials && sec.materials.length > 0);
-      const fallbackSection = allSections[0];
-      state.activeSectionId =
-        sectionId || (firstSectionWithMaterials ? firstSectionWithMaterials.id : fallbackSection ? fallbackSection.id : null);
-
-      const hashTarget = sectionId
-        ? `#book/${encodeURIComponent(book.id)}/${encodeURIComponent(sectionId)}`
-        : `#book/${encodeURIComponent(book.id)}`;
-      safeUpdateHash(hashTarget);
-
-      renderApp();
-
-      if (sectionId) {
-        setTimeout(() => scrollToSection(sectionId, true), 80);
-      } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    }
-
-    function scrollToSection(sectionId, smooth = true) {
-      state.activeSectionId = sectionId;
-      const el = document.getElementById(`sec-${sectionId}`);
-      if (el) {
-        el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
-      }
-      updateActiveNavHighlight(sectionId);
-    }
-
-    function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
-      state.activeSectionId = sectionId;
-
-      const targetCard = document.getElementById(`mat-${sectionId}-${matIdx}`);
-      const targetSec = document.getElementById(`sec-${sectionId}`);
-      const scrollTarget = targetCard || targetSec;
-
-      if (scrollTarget) {
-        scrollTarget.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
-        if (targetCard) {
-          targetCard.classList.add('ring-2', 'ring-stone-800');
-          setTimeout(() => {
-            targetCard.classList.remove('ring-2', 'ring-stone-800');
-          }, 1400);
-        }
-      }
-      updateActiveNavHighlight(sectionId);
-    }
-
-    function updateActiveNavHighlight(sectionId) {
-      const currentBook = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
-      const theme = resolveBookTheme(currentBook);
-
-      document.querySelectorAll('[data-nav-section]').forEach((btn) => {
-        const isCurrent = btn.getAttribute('data-nav-section') === sectionId;
-        const hasMaterials = btn.getAttribute('data-has-materials') === 'true';
-
-        btn.className = 'w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ' + (
-          isCurrent
-            ? `border ${theme.activeBorder}`
-            : hasMaterials
-            ? 'border border-transparent text-stone-800 hover:bg-stone-100'
-            : 'border border-transparent text-stone-400 hover:bg-stone-50'
-        );
-
-        const badge = btn.querySelector('[data-toc-badge]');
-        if (badge) {
-          badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold ' + (
-            isCurrent ? theme.activeBadge : 'bg-stone-200/80 text-stone-700'
-          );
-        }
-      });
-    }
-
-    function handleTocClick(sectionId, hasMaterials) {
-      if (hasMaterials) {
-        scrollToSection(sectionId, true);
-      } else {
-        state.activeSectionId = sectionId;
-        updateActiveNavHighlight(sectionId);
-        showToast('해당 절에는 아직 등록된 보충 자료가 없습니다.');
-      }
-    }
-
-    // =========================================================================
-    // 5. 자료 카드 및 모달 (유형 태그 배지 제거 · 책 표지 컬러 연동 · 자유 조합)
-    // =========================================================================
-    function hasExtraModalContent(mat) {
-      const alreadyShownInCard = Boolean(mat.quoteText) || Boolean(mat.chartData);
-      if (alreadyShownInCard) return false;
-      const descLen = (mat.description || '').trim().length;
-      return descLen > 140;
-    }
-
-    function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
-      const encodedPayload = encodeURIComponent(JSON.stringify(mat));
-      const directUrl = `#book/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
-      const safeExtUrl = mat.externalUrl ? sanitizeUrl(mat.externalUrl, '') : '';
-      const showDetailBtn = hasExtraModalContent(mat);
-      const isMemoType = mat.type === 'memo';
-
-      return `
-        <article
-          id="mat-${escapeHtml(sectionId)}-${matIdx}"
-          class="bg-white border border-stone-200/90 rounded-xl p-5 shadow-xs hover:border-stone-300 transition-all"
-        >
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <div class="flex items-center gap-2">
-              ${
-                mat.page
-                  ? `<span class="px-2 py-0.5 rounded-md text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-300">${escapeHtml(mat.page)}</span>`
-                  : ''
-              }
-            </div>
-            <button
-              type="button"
-              onclick="copyDirectLink('${directUrl}')"
-              class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-            >
-              구간 링크 복사
-            </button>
           </div>
 
-          <h4 class="text-base font-bold text-stone-900 mb-1.5">${escapeHtml(mat.title)}</h4>
-          ${
-            mat.description
-              ? `<p class="text-sm text-stone-600 leading-relaxed mb-4 whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>`
-              : ''
-          }
+          <!-- 핵심 서지 정보 -->
+          <div class="text-center lg:text-left">
+            <span class="inline-block text-[11px] tracking-wider uppercase text-inkLight mb-1">
+              인문 · 경제 아카이브
+            </span>
+            <h1 class="font-serif text-xl font-semibold text-ink leading-snug">
+              사유의 지층과 자본의 문법
+            </h1>
 
-          ${
-            mat.quoteText
-              ? isMemoType
-                ? `<div class="mb-4 px-4 py-3.5 rounded-xl border border-l-4 ${bookTheme.memoBg} text-sm text-stone-800 leading-relaxed whitespace-pre-line">${escapeHtml(String(mat.quoteText).trim())}</div>`
-                : `<blockquote class="mb-4 px-5 py-4 rounded-xl border border-l-4 ${bookTheme.quoteBg} text-stone-800 relative"><div class="flex items-start gap-2.5"><span class="font-serif-kr text-2xl leading-none ${bookTheme.quoteMark} select-none shrink-0 mt-0.5">“</span><div class="font-serif-kr text-[14.5px] leading-[1.85] text-stone-800 whitespace-pre-line">${escapeHtml(String(mat.quoteText).trim())}</div></div></blockquote>`
-              : ''
-          }
+            <dl class="mt-3 pt-3 border-t border-hairline space-y-1 text-xs text-inkMuted">
+              <div class="flex justify-between lg:justify-start lg:gap-2">
+                <dt class="text-inkLight">지은이</dt>
+                <dd class="text-ink">한지훈 엮음</dd>
+              </div>
+              <div class="flex justify-between lg:justify-start lg:gap-2">
+                <dt class="text-inkLight">옮긴이</dt>
+                <dd class="text-ink">호라이즌 편집부 주해</dd>
+              </div>
+              <div class="flex justify-between lg:justify-start lg:gap-2">
+                <dt class="text-inkLight">발행처</dt>
+                <dd>호라이즌프레스 · 2026년</dd>
+              </div>
+            </dl>
 
-          ${
-            mat.chartData
-              ? `
-            <div class="mb-4 overflow-x-auto border border-stone-200 rounded-lg">
-              <table class="w-full text-xs text-left border-collapse">
-                <thead class="bg-stone-50 text-stone-700 border-b border-stone-200">
-                  <tr>
-                    ${mat.chartData.headers.map((h) => `<th class="py-2.5 px-3 font-semibold">${escapeHtml(h)}</th>`).join('')}
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-stone-100 text-stone-700">
-                  ${mat.chartData.rows
-                    .map(
-                      (row) => `
-                    <tr>
-                      ${row.map((cell, idx) => `<td class="py-2 px-3 ${idx === 0 ? 'font-medium text-stone-900' : ''}">${escapeHtml(cell)}</td>`).join('')}
-                    </tr>
-                  `
-                    )
-                    .join('')}
-                </tbody>
-              </table>
+            <!-- 간결한 한 줄 요약 (긴 책 소개 대신 2줄 이내로 절제) -->
+            <p class="mt-3.5 pt-3.5 border-t border-hairline font-serif text-[12.5px] leading-relaxed text-inkMuted">
+              “시장을 움직이는 것은 숫자가 아니라 그 이면에 축적된 인간의 오래된 문법이다.”
+            </p>
+
+            <!-- 스마트스토어 구매 버튼 -->
+            <a
+              href="https://smartstore.naver.com/horizonpress/products/11630929192"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mt-4 w-full inline-flex items-center justify-center gap-1.5 bg-ink text-paper text-xs sm:text-[13px] font-medium py-3 px-4 rounded-md hover:bg-ink/85 transition-colors"
+            >
+              <span>네이버 스마트스토어에서 구매하기</span>
+              <span aria-hidden="true">→</span>
+            </a>
+          </div>
+
+          <!-- [모드 연동형 차례(TOC) 드로어]
+               - '책 미리보기' 모드: 접힘 (max-height: 0, opacity: 0)
+               - '위키 자료실' 모드: 부드럽게 펼쳐지며 우측 위키 아카이브 섹션과 실시간 연동 -->
+          <nav
+            id="sidebarTocDrawer"
+            aria-label="위키 자료실 차례"
+            class="toc-drawer border-hairline text-left"
+          >
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="font-serif text-xs font-semibold text-ink tracking-tight">차례</span>
+              <span class="text-[10px] text-inkLight uppercase tracking-wider">Contents</span>
             </div>
-          `
-              : ''
-          }
 
-          ${
-            showDetailBtn || safeExtUrl
-              ? `
-            <div class="flex flex-wrap items-center gap-2.5">
-              ${
-                showDetailBtn
-                  ? `
+            <ul id="sidebarTocList" class="space-y-1 text-xs">
+              <li>
                 <button
                   type="button"
-                  onclick="openMaterialModal('${encodedPayload}')"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                  data-toc-target="wiki-sec-ch1"
+                  onclick="scrollToWikiChapter('wiki-sec-ch1')"
+                  class="sidebar-toc-btn w-full flex items-start gap-2 px-2.5 py-1.5 rounded text-left text-ink font-medium bg-paperSub border-l-2 border-ink transition-colors"
                 >
-                  자세히 보기
+                  <span class="font-mono text-[10px] text-inkLight mt-0.5">01</span>
+                  <span class="font-serif leading-snug">서문 — 숫자의 표면과 사유의 깊이</span>
                 </button>
-              `
-                  : ''
-              }
-              ${
-                safeExtUrl
-                  ? `
-                <a
-                  href="${escapeHtml(safeExtUrl)}"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+              </li>
+              <li>
+                <button
+                  type="button"
+                  data-toc-target="wiki-sec-ch2"
+                  onclick="scrollToWikiChapter('wiki-sec-ch2')"
+                  class="sidebar-toc-btn w-full flex items-start gap-2 px-2.5 py-1.5 rounded text-left text-inkMuted hover:text-ink hover:bg-paperSub/60 border-l-2 border-transparent transition-colors"
                 >
-                  외부 자료 열기 ↗
-                </a>
-              `
-                  : ''
-              }
-            </div>
-          `
-              : ''
-          }
-        </article>
-      `;
-    }
+                  <span class="font-mono text-[10px] text-inkLight mt-0.5">02</span>
+                  <span class="font-serif leading-snug">제1장. 자본의 역사와 기억의 편집</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  data-toc-target="wiki-sec-ch3"
+                  onclick="scrollToWikiChapter('wiki-sec-ch3')"
+                  class="sidebar-toc-btn w-full flex items-start gap-2 px-2.5 py-1.5 rounded text-left text-inkMuted hover:text-ink hover:bg-paperSub/60 border-l-2 border-transparent transition-colors"
+                >
+                  <span class="font-mono text-[10px] text-inkLight mt-0.5">03</span>
+                  <span class="font-serif leading-snug">제2장. 장기적 안목과 고독한 결정</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  data-toc-target="wiki-sec-ch4"
+                  onclick="scrollToWikiChapter('wiki-sec-ch4')"
+                  class="sidebar-toc-btn w-full flex items-start gap-2 px-2.5 py-1.5 rounded text-left text-inkMuted hover:text-ink hover:bg-paperSub/60 border-l-2 border-transparent transition-colors"
+                >
+                  <span class="font-mono text-[10px] text-inkLight mt-0.5">04</span>
+                  <span class="font-serif leading-snug">제3장. 위기의 연대기 (1929–현대)</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  data-toc-target="wiki-sec-ch5"
+                  onclick="scrollToWikiChapter('wiki-sec-ch5')"
+                  class="sidebar-toc-btn w-full flex items-start gap-2 px-2.5 py-1.5 rounded text-left text-inkMuted hover:text-ink hover:bg-paperSub/60 border-l-2 border-transparent transition-colors"
+                >
+                  <span class="font-mono text-[10px] text-inkLight mt-0.5">05</span>
+                  <span class="font-serif leading-snug">제4장. 불확실성과 함께 걷는 독자</span>
+                </button>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </aside>
 
-    function openMaterialModal(encodedPayload) {
-      let mat = null;
-      try {
-        mat = JSON.parse(decodeURIComponent(encodedPayload));
-      } catch (_e) {
-        showToast('자료를 불러오는 중 오류가 발생했습니다.');
-        return;
-      }
+      <!-- [우측 메인 영역] 뷰 전환 토글 + 가변 플립북 뷰어 + 차례 및 위키 자료실 -->
+      <section class="w-full flex-1 min-w-0">
 
-      const currentBook = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
-      const bookTheme = resolveBookTheme(currentBook);
-
-      const existing = document.getElementById('material-modal');
-      if (existing) existing.remove();
-
-      const modal = document.createElement('div');
-      modal.id = 'material-modal';
-      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60';
-      modal.onclick = (e) => {
-        if (e.target === modal) modal.remove();
-      };
-
-      const safeExtUrl = mat.externalUrl ? sanitizeUrl(mat.externalUrl, '') : '';
-
-      const blocks = [];
-      if (mat.quoteText) {
-        blocks.push(
-          `<div class="mt-4 p-4 rounded-xl border border-l-4 ${mat.type === 'memo' ? bookTheme.memoBg : bookTheme.quoteBg} text-sm text-stone-800 whitespace-pre-line leading-relaxed">${escapeHtml(String(mat.quoteText).trim())}</div>`
-        );
-      }
-      if (mat.chartData) {
-        blocks.push(`
-          <div class="mt-4 overflow-x-auto border border-stone-200 rounded-lg">
-            <table class="w-full text-xs text-left border-collapse">
-              <thead class="bg-stone-50 text-stone-700 border-b border-stone-200">
-                <tr>${mat.chartData.headers.map((h) => `<th class="py-2 px-3 font-semibold">${escapeHtml(h)}</th>`).join('')}</tr>
-              </thead>
-              <tbody class="divide-y divide-stone-100 text-stone-700">
-                ${mat.chartData.rows.map((r) => `<tr>${r.map((c) => `<td class="py-2 px-3">${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}
-              </tbody>
-            </table>
+        <!-- 우측 상단 컨트롤 헤더: 타이틀 + 모드 선택 토글 -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-hairline">
+          <div>
+            <p class="text-[11px] uppercase tracking-[0.15em] text-inkLight">Interactive Book Archive</p>
+            <h2 id="mainSectionHeading" class="font-serif text-lg sm:text-xl font-medium text-ink mt-0.5">
+              도서 미리보기 및 보충 자료
+            </h2>
           </div>
-        `);
-      }
-      const extraBody = blocks.join('');
 
-      modal.innerHTML = `
-        <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-stone-200">
-          <div class="flex items-start justify-between gap-4 pb-4 border-b border-stone-100">
-            <div>
-              ${
-                mat.page
-                  ? `
-                <div class="flex items-center gap-2 mb-2">
-                  <span class="inline-block text-xs font-semibold px-2 py-0.5 rounded bg-stone-100 text-stone-700 border border-stone-300">${escapeHtml(mat.page)}</span>
-                </div>
-              `
-                  : ''
-              }
-              <h3 class="text-lg font-bold text-stone-900">${escapeHtml(mat.title)}</h3>
-            </div>
+          <!-- 세그먼트 전환 토글 (미리보기 vs 위키 자료실) -->
+          <div
+            role="tablist"
+            aria-label="보기 모드 선택"
+            class="inline-flex items-center p-1 rounded-lg bg-paperSub border border-hairline self-start sm:self-auto"
+          >
             <button
-              type="button"
-              onclick="document.getElementById('material-modal')?.remove()"
-              class="px-2.5 py-1 rounded-lg text-sm text-stone-500 hover:bg-stone-100 hover:text-stone-900 cursor-pointer"
-              aria-label="닫기"
+              id="btnModePreview"
+              role="tab"
+              aria-selected="true"
+              onclick="switchMode('preview')"
+              class="px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-ink text-paper shadow-sm"
             >
-              ✕
+              <span>📖</span>
+              <span>책 미리보기</span>
             </button>
-          </div>
-          ${mat.description ? `<p class="mt-4 text-sm text-stone-700 leading-relaxed whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>` : ''}
-          ${extraBody}
-          <div class="mt-6 flex items-center justify-end gap-2 pt-4 border-t border-stone-100">
-            ${
-              safeExtUrl
-                ? `<a href="${escapeHtml(safeExtUrl)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-lg text-xs font-semibold bg-stone-700 text-white hover:bg-stone-800">외부 링크로 이동 ↗</a>`
-                : ''
-            }
             <button
-              type="button"
-              onclick="document.getElementById('material-modal')?.remove()"
-              class="px-4 py-2 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+              id="btnModeWiki"
+              role="tab"
+              aria-selected="false"
+              onclick="switchMode('wiki')"
+              class="px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-inkMuted hover:text-ink"
             >
-              닫기
+              <span>🗂️</span>
+              <span>위키 자료실</span>
             </button>
           </div>
         </div>
-      `;
 
-      document.body.appendChild(modal);
-    }
+        <!-- [가변형 자체 플립북 뷰어 섹션]
+             - '미리보기' 모드: 넓은 2단 펼침면 뷰어로 표시
+             - '위키 자료실' 모드: 우측 상단 미니 도크 형태로 짧고 부드럽게 축소 전환 -->
+        <div id="viewerContainer" class="viewer-shell mt-6 border border-hairline rounded-lg bg-paperSub/70 overflow-hidden">
 
-    function copyDirectLink(hashTarget) {
-      const fullUrl = `${window.location.origin}${window.location.pathname}${hashTarget}`;
-      let copied = false;
-      try {
-        const tempInput = document.createElement('textarea');
-        tempInput.value = fullUrl;
-        document.body.appendChild(tempInput);
-        tempInput.select();
-        copied = document.execCommand('copy');
-        document.body.removeChild(tempInput);
-      } catch (_e) {
-        copied = false;
-      }
-      showToast(copied ? '바로가기 링크가 복사되었습니다.' : `링크: ${fullUrl}`);
-    }
-
-    function showToast(message) {
-      const existing = document.getElementById('archive-toast');
-      if (existing) existing.remove();
-
-      const toast = document.createElement('div');
-      toast.id = 'archive-toast';
-      toast.className = 'fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium shadow-lg border border-white/15';
-      toast.textContent = message;
-      document.body.appendChild(toast);
-
-      setTimeout(() => {
-        toast.remove();
-      }, 2400);
-    }
-
-    // =========================================================================
-    // 6. 카탈로그 화면 (원본 2열 카드 형식 그대로 유지)
-    // =========================================================================
-    function getFilteredBooks() {
-      const q = state.searchQuery.trim().toLowerCase();
-
-      return archiveBooks.filter((book) => {
-        const matchesCat = state.selectedCategory === '전체' || book.category === state.selectedCategory;
-        if (!matchesCat) return false;
-        if (!q) return true;
-
-        const inBook =
-          book.title.toLowerCase().includes(q) ||
-          book.subtitle.toLowerCase().includes(q) ||
-          book.authors.toLowerCase().includes(q) ||
-          book.summary.toLowerCase().includes(q);
-
-        const inSections = book.chapters.some((ch) =>
-          ch.sections.some(
-            (sec) =>
-              sec.title.toLowerCase().includes(q) ||
-              (sec.pageRange && sec.pageRange.toLowerCase().includes(q)) ||
-              sec.materials.some(
-                (m) =>
-                  m.title.toLowerCase().includes(q) ||
-                  (m.page && m.page.toLowerCase().includes(q)) ||
-                  m.description.toLowerCase().includes(q)
-              )
-          )
-        );
-
-        return inBook || inSections;
-      });
-    }
-
-    function renderCatalogGridHtml(filteredBooks) {
-      if (filteredBooks.length === 0) {
-        return `
-          <div class="bg-white border border-stone-200 rounded-2xl p-10 text-center">
-            <p class="text-base font-semibold text-stone-900 mb-1">검색 조건에 맞는 도서나 자료가 없습니다.</p>
-            <p class="text-sm text-stone-500 mb-4">다른 검색어를 입력하거나 전체 카테고리를 선택해 보세요.</p>
-            <button
-              type="button"
-              onclick="resetCatalogFilters()"
-              class="px-4 py-2 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
-            >
-              필터 초기화
-            </button>
-          </div>
-        `;
-      }
-
-      return `
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-7">
-          ${filteredBooks
-            .map((book) => {
-              const allSections = book.chapters.flatMap((ch) => ch.sections);
-              const totalCount = getTotalMaterialCount(book);
-              const recentUpdates = allSections
-                .flatMap((sec) =>
-                  sec.materials.map((mat) => ({
-                    sectionId: sec.id,
-                    pageLabel: mat.page || sec.pageRange,
-                    title: mat.title
-                  }))
-                )
-                .slice(0, 3);
-
-              return `
-                <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
-                  <div>
-                    <div class="cursor-pointer" onclick="navigateToBook('${book.id}')">
-                      ${renderBookCover(book, 'card')}
-                    </div>
-
-                    <div class="mt-4 cursor-pointer" onclick="navigateToBook('${book.id}')">
-                      <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
-                        <span class="font-medium text-stone-700">${escapeHtml(book.category)}</span>
-                        <span>${escapeHtml(book.pubDate)}</span>
-                      </div>
-                      <h2 class="font-serif-kr text-lg sm:text-xl font-bold text-stone-900 mt-1 hover:underline">
-                        ${escapeHtml(book.title)}
-                      </h2>
-                      <p class="text-xs text-stone-600 mt-1 line-clamp-1">${escapeHtml(book.subtitle)}</p>
-                      <p class="text-xs text-stone-500 mt-1.5 line-clamp-1">${escapeHtml(book.authors)}</p>
-                    </div>
-
-                    <div class="mt-4 pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500">
-                      <span class="font-bold tracking-wide text-stone-600">위키 자료 하이라이트</span>
-                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-stone-700 text-white shadow-2xs">
-                        <span class="w-1.5 h-1.5 rounded-full bg-stone-200"></span>
-                        자료 총 ${totalCount}건
-                      </span>
-                    </div>
-
-                    <div class="mt-3 bg-stone-50/90 border border-stone-200/70 rounded-xl p-3.5">
-                      <ul class="space-y-1.5">
-                        ${
-                          recentUpdates.length > 0
-                            ? recentUpdates
-                                .map(
-                                  (item) => `
-                          <li>
-                            <button
-                              type="button"
-                              onclick="navigateToBook('${book.id}', '${item.sectionId}')"
-                              class="w-full text-left flex items-center justify-between gap-2 group cursor-pointer py-0.5"
-                            >
-                              <span class="flex items-center gap-2 min-w-0">
-                                <span class="w-1.5 h-1.5 rounded-full shrink-0 bg-stone-400"></span>
-                                <span class="text-xs font-medium text-stone-800 group-hover:text-stone-950 group-hover:underline truncate">
-                                  ${escapeHtml(item.title)}
-                                </span>
-                              </span>
-                              <span class="shrink-0 text-[11px] font-medium text-stone-400 group-hover:text-stone-700">
-                                ${escapeHtml(item.pageLabel)}
-                              </span>
-                            </button>
-                          </li>
-                        `
-                                )
-                                .join('')
-                            : `<li class="text-xs text-stone-400 py-1">등록된 보충 자료가 준비 중입니다.</li>`
-                        }
-                      </ul>
-                    </div>
-                  </div>
-
-                  <div class="mt-5 pt-4 border-t border-stone-100">
-                    <div class="flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onclick="navigateToBook('${book.id}')"
-                        class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors cursor-pointer"
-                      >
-                        위키 자료실 열기 →
-                      </button>
-                      <a
-                        href="${escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK))}"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="py-2.5 px-3.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
-                      >
-                        도서 구매 ↗
-                      </a>
-                    </div>
-                  </div>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
-      `;
-    }
-
-    function renderCatalogView() {
-      const categories = ['전체', ...Array.from(new Set(archiveBooks.map((b) => b.category)))];
-      const filteredBooks = getFilteredBooks();
-
-      return `
-        <section class="border-b border-stone-200/80 bg-[#FAF9F6]">
-          <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
-            <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div>
-                <p class="font-serif-kr text-[clamp(1.08rem,5.1vw,1.875rem)] font-bold tracking-tight text-stone-900 whitespace-nowrap">
-                  Take heart and look to the horizon!
-                </p>
-                <p class="mt-2.5 text-sm sm:text-base text-stone-600 leading-relaxed max-w-2xl">
-                  때로는 깊게, 때로는 넓게.<br />
-                  호라이즌프레스가 DROP한 도서에 미처 담지 못한 다양한 자료를 위키 자료실에서 확인하세요.
-                </p>
+          <!-- (A) 위키 자료실 모드일 때만 보이는 축소형 미니 바 (~68px 컴팩트 도크) -->
+          <div
+            id="miniViewerDock"
+            class="hidden min-h-[68px] px-4 sm:px-5 py-3 bg-paperSub border-b border-hairline flex-wrap items-center justify-between gap-3"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-8 h-10 rounded-sm border border-hairline bg-paper flex items-center justify-center text-xs font-serif shrink-0 shadow-2xs">
+                書
               </div>
-              <div class="w-full md:w-72 shrink-0">
-                <label for="catalog-search" class="sr-only">도서 및 자료 검색</label>
-                <input
-                  id="catalog-search"
-                  type="search"
-                  value="${escapeHtml(state.searchQuery)}"
-                  oncompositionstart="handleSearchCompositionStart()"
-                  oncompositionend="handleSearchCompositionEnd(this.value)"
-                  oninput="handleSearchInput(this.value)"
-                  placeholder="도서명, 저자, 페이지, 키워드 검색"
-                  class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
-                />
+              <div class="min-w-0">
+                <p class="text-xs font-medium text-ink truncate">
+                  책 미리보기 (축소됨) · <span id="miniPageIndicator" class="text-inkMuted font-normal">1–2 / 312쪽</span>
+                </p>
+                <p class="text-[11px] text-inkLight truncate">
+                  좌측 차례를 선택해 장별 위키 자료를 탐색할 수 있습니다.
+                </p>
               </div>
             </div>
 
-            <div class="mt-6 flex flex-wrap items-center gap-2">
-              ${categories
-                .map((cat) => {
-                  const active = state.selectedCategory === cat;
-                  return `
-                    <button
-                      type="button"
-                      onclick="handleSelectCategory('${escapeHtml(cat)}')"
-                      class="px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-stone-900 text-white'
-                          : 'bg-white text-stone-700 border border-stone-200 hover:border-stone-400'
-                      }"
-                    >
-                      ${escapeHtml(cat)}
-                    </button>
-                  `;
-                })
-                .join('')}
-            </div>
-          </div>
-        </section>
-
-        <section id="catalog-results-section" class="max-w-6xl mx-auto px-4 sm:px-6 py-10">
-          ${renderCatalogGridHtml(filteredBooks)}
-        </section>
-      `;
-    }
-
-    function updateCatalogResultsOnly() {
-      const container = document.getElementById('catalog-results-section');
-      if (container) {
-        container.innerHTML = renderCatalogGridHtml(getFilteredBooks());
-      } else {
-        renderApp();
-      }
-    }
-
-    function handleSearchCompositionStart() {
-      state.isComposing = true;
-    }
-
-    function handleSearchCompositionEnd(val) {
-      state.isComposing = false;
-      state.searchQuery = val;
-      updateCatalogResultsOnly();
-    }
-
-    function handleSearchInput(val) {
-      state.searchQuery = val;
-      if (state.isComposing) return;
-      updateCatalogResultsOnly();
-    }
-
-    function handleSelectCategory(cat) {
-      state.selectedCategory = cat;
-      renderApp();
-    }
-
-    function resetCatalogFilters() {
-      state.selectedCategory = '전체';
-      state.searchQuery = '';
-      state.isComposing = false;
-      renderApp();
-    }
-
-    // =========================================================================
-    // 7. 상세 화면 (원본 위키 형식 그대로 유지 · 자료 유형 필터 바만 제거)
-    // =========================================================================
-    function renderDetailView() {
-      const book = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
-      if (!book) return renderCatalogView();
-
-      detectBookThemeFromCover(book);
-      const bookTheme = resolveBookTheme(book);
-
-      const allMaterialsFlat = book.chapters.flatMap((ch) =>
-        ch.sections.flatMap((sec) =>
-          (sec.materials || []).map((mat) => ({
-            sectionId: sec.id,
-            page: mat.page || sec.pageRange,
-            title: mat.title
-          }))
-        )
-      );
-
-      return `
-        <div class="bg-white border-b border-stone-200">
-          <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onclick="navigateToCatalog()"
-              class="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-stone-900 cursor-pointer"
-            >
-              ← 전체 도서 목록으로
-            </button>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <label for="page-jump-select" class="text-xs text-stone-500">자료 쪽수 바로가기:</label>
-              <select
-                id="page-jump-select"
-                onchange="if(this.value) scrollToSection(this.value, true)"
-                class="px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs text-stone-800 bg-white"
-              >
-                <option value="">보충 자료 쪽수 선택</option>
-                ${allMaterialsFlat
-                  .map(
-                    (item) =>
-                      `<option value="${item.sectionId}">${escapeHtml(item.page)} — ${escapeHtml(item.title)}</option>`
-                  )
-                  .join('')}
-              </select>
-
+            <div class="flex items-center gap-2.5 shrink-0">
               <a
-                href="${escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK))}"
+                href="https://smartstore.naver.com/horizonpress/products/11630929192"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-700 text-white hover:bg-stone-800"
+                class="hidden sm:inline-flex items-center text-xs text-inkMuted hover:text-ink underline underline-offset-4 px-2 py-1"
               >
-                도서 구매 ↗
+                네이버 스마트스토어에서 구매하기 →
+              </a>
+              <button
+                onclick="switchMode('preview')"
+                class="px-3 py-1.5 rounded-md bg-paper border border-hairline text-xs font-medium text-ink hover:border-ink transition-colors"
+              >
+                미리보기 펼치기 ↑
+              </button>
+            </div>
+          </div>
+
+          <!-- (B) 확장형 플립북 본체 ('책 미리보기' 모드 활성 시 표시) -->
+          <div id="expandedViewerBody" class="transition-opacity duration-300">
+            <!-- 뷰어 상단 툴바 (PDF 파일 불러오기 + 확대/전체화면) -->
+            <div class="px-4 sm:px-5 py-2.5 bg-paper border-b border-hairline flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 text-inkMuted">
+                <span id="pdfSourceBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-paperSub border border-hairline text-[11px] text-ink">
+                  <span class="w-1.5 h-1.5 rounded-full bg-ink"></span>
+                  <span id="pdfFileName">기본 샘플 원고 (발췌본)</span>
+                </span>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <!-- 디자이너 원본 PDF 즉시 테스트 업로드 버튼 -->
+                <label
+                  for="pdfUploadInput"
+                  class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-hairline bg-paper hover:border-ink text-inkMuted hover:text-ink transition-colors"
+                  title="디자이너가 작업한 원본 PDF 파일을 불러와 바로 미리보기로 확인합니다"
+                >
+                  <span>PDF 불러오기</span>
+                </label>
+                <input id="pdfUploadInput" type="file" accept="application/pdf" class="hidden" />
+
+                <button
+                  id="btnZoomToggle"
+                  onclick="toggleZoom()"
+                  class="px-2.5 py-1.5 rounded border border-hairline bg-paper hover:border-ink text-inkMuted hover:text-ink transition-colors"
+                  title="확대 / 기본 크기"
+                >
+                  확대
+                </button>
+                <button
+                  id="btnFullscreen"
+                  onclick="toggleFullscreen()"
+                  class="px-2.5 py-1.5 rounded border border-hairline bg-paper hover:border-ink text-inkMuted hover:text-ink transition-colors"
+                  title="전체화면 보기"
+                >
+                  전체화면
+                </button>
+              </div>
+            </div>
+
+            <!-- 실제 책 펼침면 스테이지 -->
+            <div
+              id="flipbookStage"
+              class="relative px-3 sm:px-8 py-6 sm:py-9 flex items-center justify-center min-h-[380px] sm:min-h-[470px] overflow-auto select-none"
+            >
+              <!-- 좌측 이전 페이지 화살표 -->
+              <button
+                id="btnPrevPage"
+                onclick="prevSpread()"
+                aria-label="이전 페이지"
+                class="absolute left-2 sm:left-3 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-paper/90 border border-hairline text-ink flex items-center justify-center hover:border-ink disabled:opacity-30 disabled:pointer-events-none transition-all shadow-xs"
+              >
+                ‹
+              </button>
+
+              <!-- 책 펼침 프레임 -->
+              <div
+                id="bookSpreadWrapper"
+                class="relative w-full max-w-[780px] bg-paper border border-hairline rounded-sm shadow-[0_14px_34px_-12px_rgba(17,17,17,0.14)] transition-transform duration-200 origin-center"
+              >
+                <!-- 중앙 책골 음영 (데스크톱 2면 보기 시) -->
+                <div class="hidden md:block spread-gutter absolute inset-y-0 left-1/2 -translate-x-1/2 w-10 pointer-events-none z-10"></div>
+
+                <!-- 1) 기본 내장 샘플 도서 원고 (HTML 명조 조판) -->
+                <div id="sampleSpreadView" class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-hairline min-h-[340px] sm:min-h-[420px]">
+                  <!-- 왼쪽 페이지 -->
+                  <article id="leftSamplePage" class="p-6 sm:p-9 flex flex-col justify-between">
+                    <!-- JS 렌더링 -->
+                  </article>
+                  <!-- 오른쪽 페이지 -->
+                  <article id="rightSamplePage" class="p-6 sm:p-9 flex flex-col justify-between">
+                    <!-- JS 렌더링 -->
+                  </article>
+                </div>
+
+                <!-- 2) 실제 PDF 파일 업로드 시 렌더링되는 Canvas 뷰 -->
+                <div id="pdfCanvasView" class="hidden grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-hairline bg-paper">
+                  <div class="p-3 sm:p-4 flex items-center justify-center bg-paper">
+                    <canvas id="pdfCanvasLeft" class="max-w-full h-auto"></canvas>
+                  </div>
+                  <div id="pdfRightCell" class="p-3 sm:p-4 flex items-center justify-center bg-paper">
+                    <canvas id="pdfCanvasRight" class="max-w-full h-auto"></canvas>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 우측 다음 페이지 화살표 -->
+              <button
+                id="btnNextPage"
+                onclick="nextSpread()"
+                aria-label="다음 페이지"
+                class="absolute right-2 sm:right-3 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-paper/90 border border-hairline text-ink flex items-center justify-center hover:border-ink disabled:opacity-30 disabled:pointer-events-none transition-all shadow-xs"
+              >
+                ›
+              </button>
+            </div>
+
+            <!-- 뷰어 하단 네비게이션 + 스마트스토어 내장 링크 -->
+            <div class="px-4 sm:px-6 py-3 bg-paper border-t border-hairline flex flex-col sm:flex-row items-center justify-between gap-2.5 text-xs">
+              <!-- 페이지 슬라이더 및 번호 -->
+              <div class="flex items-center gap-3 w-full sm:w-auto justify-center sm:justify-start">
+                <button onclick="prevSpread()" class="text-inkMuted hover:text-ink px-1.5 py-0.5">이전</button>
+                <input
+                  id="pageRangeSlider"
+                  type="range"
+                  min="0"
+                  max="5"
+                  value="0"
+                  oninput="jumpToSpreadIndex(parseInt(this.value, 10))"
+                  class="w-28 sm:w-36 accent-[#111111] cursor-pointer h-1 bg-hairline rounded-lg"
+                  aria-label="페이지 이동 슬라이더"
+                />
+                <span id="pageCounterText" class="font-mono text-ink min-w-[74px] text-center">1–2 / 12</span>
+                <button onclick="nextSpread()" class="text-inkMuted hover:text-ink px-1.5 py-0.5">다음</button>
+              </div>
+
+              <!-- 뷰어 내부 스마트스토어 바로가기 링크 (요청 핵심 기능) -->
+              <a
+                href="https://smartstore.naver.com/horizonpress/products/11630929192"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 text-ink font-medium hover:opacity-70 transition-opacity border-b border-ink/40 pb-0.5"
+              >
+                <span>네이버 스마트스토어에서 전체 도서 보기</span>
+                <span aria-hidden="true">→</span>
               </a>
             </div>
           </div>
         </div>
 
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <aside class="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
-            <!-- 고정 도서 기본 정보 카드 (ISBN · 출간일 표시) -->
-            <div class="bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-4">
-              <div>
-                <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
-                  <span class="font-medium">${escapeHtml(book.category)}</span>
-                  <span>${escapeHtml(book.pubDate)}</span>
-                </div>
-                <h1 class="font-serif-kr text-xl font-bold text-stone-900 mt-1">${escapeHtml(book.title)}</h1>
-                <p class="text-xs text-stone-600 mt-1 leading-relaxed">${escapeHtml(book.subtitle)}</p>
-                <p class="text-xs text-stone-500 mt-2 pt-2 border-t border-stone-100">${escapeHtml(book.authors)}</p>
-              </div>
+        <!-- [차례 (Table of Contents) & 보충 위키 자료실 섹션]
+             - 미리보기 모드에서는 뷰어 하단에 단정하게 배치
+             - 위키 자료실 모드 선택 시 상단 메인 포커스로 자연스럽게 부각 -->
+        <div id="archive-section" class="mt-10 pt-8 border-t border-hairline space-y-10">
 
-              <div class="pt-3 border-t border-stone-100 grid grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span class="block text-[11px] text-stone-400">ISBN</span>
-                  <span class="font-medium text-stone-800 mt-0.5 block">${escapeHtml(book.isbn || '-')}</span>
-                </div>
-                <div>
-                  <span class="block text-[11px] text-stone-400">출간일</span>
-                  <span class="font-medium text-stone-800 mt-0.5 block">${escapeHtml(book.releaseDate || '-')}</span>
-                </div>
-              </div>
+          <!-- 1. 차례 (Table of Contents) -->
+          <div>
+            <div class="flex items-baseline justify-between mb-4">
+              <h3 class="font-serif text-base sm:text-lg font-semibold text-ink">
+                차례 <span class="text-xs font-sans font-normal text-inkLight ml-1.5">Table of Contents</span>
+              </h3>
+              <span class="text-xs text-inkMuted">장 제목을 누르면 해당 미리보기 또는 위키 자료로 연결됩니다</span>
             </div>
 
-            <!-- 전체 차례(쪽수 구간) 및 보충 자료(특정 쪽수) 인덱스 -->
-            <nav aria-label="차례 및 자료 인덱스" class="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
-              <div class="flex items-center justify-between gap-2 px-2 mb-3">
-                <p class="text-xs font-bold uppercase tracking-wider text-stone-700">
-                  차례 및 자료 인덱스
-                </p>
-                <span class="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500">
-                  <span class="w-1.5 h-1.5 rounded-full bg-stone-700"></span>
-                  자료 보충
-                </span>
-              </div>
+            <div class="border border-hairline rounded-lg bg-paper divide-y divide-hairline">
+              <button
+                onclick="handleChapterClick(0, 'ch1')"
+                class="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-paperSub/70 transition-colors group"
+              >
+                <div class="flex items-baseline gap-3 sm:gap-4">
+                  <span class="font-serif text-xs text-inkLight">01</span>
+                  <span class="font-serif text-sm sm:text-[15px] text-ink group-hover:underline underline-offset-4">
+                    서문 — 숫자의 표면과 사유의 깊이
+                  </span>
+                </div>
+                <span class="text-xs text-inkMuted font-mono">p. 005 · 미리보기 가능</span>
+              </button>
 
-              <div class="space-y-4">
-                ${book.chapters
-                  .map(
-                    (ch) => `
-                  <div>
-                    <p class="text-xs font-semibold text-stone-800 px-2 mb-1.5">${escapeHtml(ch.chapterTitle)}</p>
-                    <ul class="space-y-1.5">
-                      ${ch.sections
-                        .map((sec) => {
-                          const active = state.activeSectionId === sec.id;
-                          const materials = Array.isArray(sec.materials) ? sec.materials : [];
-                          const matCount = materials.length;
-                          const hasMaterials = matCount > 0;
+              <button
+                onclick="handleChapterClick(1, 'ch2')"
+                class="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-paperSub/70 transition-colors group"
+              >
+                <div class="flex items-baseline gap-3 sm:gap-4">
+                  <span class="font-serif text-xs text-inkLight">02</span>
+                  <span class="font-serif text-sm sm:text-[15px] text-ink group-hover:underline underline-offset-4">
+                    제1장. 자본의 역사는 어떻게 기억을 편집하는가
+                  </span>
+                </div>
+                <span class="text-xs text-inkMuted font-mono">p. 024 · 미리보기 가능</span>
+              </button>
 
-                          const activeBtnClass = `border ${bookTheme.activeBorder}`;
+              <button
+                onclick="handleChapterClick(3, 'ch3')"
+                class="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-paperSub/70 transition-colors group"
+              >
+                <div class="flex items-baseline gap-3 sm:gap-4">
+                  <span class="font-serif text-xs text-inkLight">03</span>
+                  <span class="font-serif text-sm sm:text-[15px] text-ink group-hover:underline underline-offset-4">
+                    제2장. 장기적 안목과 고독한 의사결정의 조건
+                  </span>
+                </div>
+                <span class="text-xs text-inkMuted font-mono">p. 088 · 미리보기 가능</span>
+              </button>
 
-                          return `
-                          <li class="rounded-xl transition-colors ${hasMaterials ? 'bg-stone-50/70' : ''}">
-                            <button
-                              type="button"
-                              data-nav-section="${sec.id}"
-                              data-has-materials="${hasMaterials}"
-                              onclick="handleTocClick('${sec.id}', ${hasMaterials})"
-                              class="w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
-                                active
-                                  ? activeBtnClass
-                                  : hasMaterials
-                                  ? 'border border-transparent text-stone-800 hover:bg-stone-100'
-                                  : 'border border-transparent text-stone-400 hover:bg-stone-50'
-                              }"
-                            >
-                              <span class="flex items-start gap-1.5 min-w-0">
-                                <span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-                                  hasMaterials
-                                    ? bookTheme.dotColor
-                                    : 'bg-stone-200'
-                                }"></span>
-                                <span class="line-clamp-2">${escapeHtml(sec.title)}</span>
-                              </span>
-                              <span class="shrink-0 flex flex-col items-end gap-1">
-                                <span class="text-[10px] font-medium tracking-tight opacity-85">${escapeHtml(sec.pageRange)}</span>
-                                ${
-                                  hasMaterials
-                                    ? `<span data-toc-badge class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                                        active
-                                          ? bookTheme.activeBadge
-                                          : 'bg-stone-200/80 text-stone-700'
-                                      }">${matCount}건</span>`
-                                    : ''
-                                }
-                              </span>
-                            </button>
+              <button
+                onclick="handleChapterClick(null, 'ch4')"
+                class="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-paperSub/70 transition-colors group"
+              >
+                <div class="flex items-baseline gap-3 sm:gap-4">
+                  <span class="font-serif text-xs text-inkLight">04</span>
+                  <span class="font-serif text-sm sm:text-[15px] text-ink group-hover:underline underline-offset-4">
+                    제3장. 위기의 연대기: 1929년에서 현대 알고리즘 시장까지
+                  </span>
+                </div>
+                <span class="text-xs text-inkLight font-mono">p. 164 · 위키 자료 열람</span>
+              </button>
 
-                            ${
-                              hasMaterials
-                                ? `
-                              <ul class="pl-4 pr-2 pb-2 pt-1 space-y-1 border-l border-stone-200 ml-3 mt-0.5">
-                                ${materials
-                                  .map(
-                                    (mat, mIdx) => `
-                                  <li>
-                                    <button
-                                      type="button"
-                                      onclick="scrollToMaterialCard('${sec.id}', ${mIdx}, true)"
-                                      class="w-full text-left flex items-center justify-between gap-1.5 py-1 px-1.5 rounded-md text-[11px] text-stone-600 hover:text-stone-950 hover:bg-stone-100/90 transition-colors cursor-pointer group"
-                                    >
-                                      <span class="flex items-center gap-1.5 min-w-0">
-                                        <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor}"></span>
-                                        <span class="truncate group-hover:underline">${escapeHtml(mat.title)}</span>
-                                      </span>
-                                      ${
-                                        mat.page
-                                          ? `<span class="shrink-0 px-1.5 py-0.2 rounded bg-white border border-stone-200 text-[10px] font-semibold text-stone-700">${escapeHtml(mat.page)}</span>`
-                                          : ''
-                                      }
-                                    </button>
-                                  </li>
-                                `
-                                  )
-                                  .join('')}
-                              </ul>
-                            `
-                                : ''
-                            }
-                          </li>
-                        `;
-                        })
-                        .join('')}
-                    </ul>
-                  </div>
-                `
-                  )
-                  .join('')}
-              </div>
-            </nav>
-          </aside>
+              <button
+                onclick="handleChapterClick(null, 'ch5')"
+                class="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-paperSub/70 transition-colors group"
+              >
+                <div class="flex items-baseline gap-3 sm:gap-4">
+            <!-- 아코디언 자료 카드 리스트 (좌측 차례와 1:1 스크롤/클릭 연동) -->
+            <div id="wikiAccordionList" class="space-y-4">
 
-          <main class="lg:col-span-8 space-y-8">
-            ${book.chapters
-              .map((ch) => {
-                const sectionsHtml = ch.sections
-                  .map((sec) => {
-                    const visibleMaterials = Array.isArray(sec.materials) ? sec.materials : [];
-
-                    if (visibleMaterials.length === 0) return '';
-
-                    return `
-                      <div id="sec-${sec.id}" class="scroll-mt-24 space-y-3">
-                        <div class="flex flex-wrap items-center justify-between gap-2 bg-stone-100/80 px-4 py-2.5 rounded-xl border border-stone-200/70">
-                          <div class="flex items-center gap-2">
-                            <h3 class="text-sm font-bold text-stone-900">${escapeHtml(sec.title)}</h3>
-                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-stone-200 text-stone-600">
-                              자료 ${visibleMaterials.length}건
-                            </span>
-                          </div>
-                          <span class="text-xs font-medium text-stone-500">차례 구간 ${escapeHtml(sec.pageRange)}</span>
-                        </div>
-                        <div class="space-y-3">
-                          ${visibleMaterials
-                            .map((mat, matIdx) => renderMaterialItem(mat, book.id, sec.id, matIdx, bookTheme))
-                            .join('')}
-                        </div>
-                      </div>
-                    `;
-                  })
-                  .join('');
-
-                if (!sectionsHtml.trim()) return '';
-
-                return `
-                  <section class="space-y-6">
-                    <div class="border-b border-stone-200 pb-2">
-                      <h2 class="text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
-                    </div>
-                    ${sectionsHtml}
-                  </section>
-                `;
-              })
-              .join('')}
-          </main>
-        </div>
-      `;
-    }
-
-    // =========================================================================
-    // 8. 전체 레이아웃 렌더링
-    // =========================================================================
-    function renderApp() {
-      const root = document.getElementById('app-root');
-      if (!root) return;
-
-      const bodyHtml = state.view === 'detail' ? renderDetailView() : renderCatalogView();
-
-      root.innerHTML = `
-        <div class="min-h-screen flex flex-col bg-[#FAF9F6] text-stone-900">
-          <header class="sticky top-0 z-40 bg-white/95 border-b border-stone-200">
-            <div class="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
-              <div class="flex items-center gap-6 sm:gap-8">
+              <!-- 카드 1 (서문) -->
+              <div id="wiki-sec-ch1" class="wiki-chapter-block scroll-mt-24 accordion-item open border border-hairline rounded-lg bg-paper" data-chapter="ch1">
                 <button
-                  type="button"
-                  onclick="navigateToCatalog()"
-                  class="flex items-center text-left cursor-pointer group"
+                  onclick="toggleAccordion(this)"
+                  class="w-full px-5 py-4 flex items-center justify-between text-left gap-4"
                 >
-                  ${renderBrandLogo('h-7 sm:h-8 w-auto object-contain transition-transform group-hover:scale-105')}
+                  <div>
+                    <span class="text-[11px] text-inkLight block mb-0.5">01 · 서문 — 핵심 개념 아카이브</span>
+                    <h4 class="font-serif text-sm sm:text-base font-medium text-ink">
+                      ‘재귀성(Reflexivity)’과 시장 참여자의 인지 편향
+                    </h4>
+                  </div>
+                  <span class="accordion-chevron text-inkMuted text-xs shrink-0">▼</span>
                 </button>
-
-                <nav aria-label="주요 메뉴" class="flex items-center gap-1 sm:gap-2">
-                  <button
-                    type="button"
-                    onclick="navigateToCatalog()"
-                    class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-stone-950 bg-stone-100 cursor-pointer"
-                  >
-                    위키 자료실
-                  </button>
-                  <a
-                    href="${MORE_READING_URL}"
-                    class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-stone-600 hover:text-stone-950 hover:bg-stone-100 transition-colors"
-                  >
-                    더 읽을거리
-                  </a>
-                </nav>
+                <div class="accordion-content">
+                  <div class="accordion-inner">
+                    <div class="px-5 pb-5 pt-2 border-t border-hairline/70 space-y-3 text-sm text-inkMuted leading-relaxed">
+                      <blockquote class="pl-3.5 border-l-2 border-ink font-serif text-ink text-[13.5px]">
+                        “참여자의 사고는 단순히 현실을 수동적으로 비추는 거울이 아니라, 그들이 바라보는 대상 자체를 변형시키는 능동적 힘이다.”
+                      </blockquote>
+                      <p>
+                        서문에서 다루는 핵심 개념으로, 사회과학과 금융시장이 자연과학과 근본적으로 갈라지는 지점을 설명합니다. 객관적 펀더멘털과 시장의 기대가 서로 인과관계를 주고받으며 만들어내는 순환 구조를 정리했습니다.
+                      </p>
+                      <div class="pt-1 flex flex-wrap items-center gap-3 text-xs">
+                        <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#인식론</span>
+                        <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#시장구조</span>
+                        <button onclick="jumpFromWikiToPreview(0)" class="ml-auto text-ink underline underline-offset-4 hover:opacity-75">
+                          본문 p.6 미리보기로 이동 →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
-              <div class="flex items-center gap-3">
-                <a
-                  href="${STORE_LINK}"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="hidden sm:inline-flex px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
+              <!-- 카드 2 (제1장) -->
+              <div id="wiki-sec-ch2" class="wiki-chapter-block scroll-mt-24 accordion-item open border border-hairline rounded-lg bg-paper" data-chapter="ch2">
+                <button
+                  onclick="toggleAccordion(this)"
+                  class="w-full px-5 py-4 flex items-center justify-between text-left gap-4"
                 >
-                  호라이즌프레스 스토어 ↗
-                </a>
+                  <div>
+                    <span class="text-[11px] text-inkLight block mb-0.5">02 · 제1장 — 역사적 맥락 및 원전 주석</span>
+                    <h4 class="font-serif text-sm sm:text-base font-medium text-ink">
+                      17세기 암스테르담 거래소와 초기 주식회사의 탄생
+                    </h4>
+                  </div>
+                  <span class="accordion-chevron text-inkMuted text-xs shrink-0">▼</span>
+                </button>
+                <div class="accordion-content">
+                  <div class="accordion-inner">
+                    <div class="px-5 pb-5 pt-2 border-t border-hairline/70 space-y-3 text-sm text-inkMuted leading-relaxed">
+                      <p>
+                        네덜란드 동인도회사(VOC)의 지분 거래가 어떻게 현대적 의미의 유동성과 공매도, 그리고 최초의 정보 비대칭 논쟁을 낳았는지 1차 사료와 함께 수록한 보충 노트입니다.
+                      </p>
+                      <ul class="list-disc list-inside text-xs space-y-1 text-inkMuted">
+                        <li>참고 원전: 조셉 데 라 베가, 《혼란 중의 혼란 (Confusion de Confusiones, 1688)》</li>
+                        <li>관련 도서: 호라이즌프레스 아카이브 02권 《화폐의 연대기》</li>
+                      </ul>
+                      <div class="pt-1 flex flex-wrap items-center gap-3 text-xs">
+                        <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#금융사</span>
+                        <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#원전주석</span>
+                        <button onclick="jumpFromWikiToPreview(1)" class="ml-auto text-ink underline underline-offset-4 hover:opacity-75">
+                          본문 p.24 미리보기로 이동 →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
-          </header>
 
-          <div class="flex-1">
-            ${bodyHtml}
+              <!-- 카드 3 (제2장) -->
+              <div id="wiki-sec-ch3" class="wiki-chapter-block scroll-mt-24 accordion-item open border border-hairline rounded-lg bg-paper" data-chapter="ch3">
+                <button
+                  onclick="toggleAccordion(this)"
+                  class="w-full px-5 py-4 flex items-center justify-between text-left gap-4"
+                >
+                  <div>
+                    <span class="text-[11px] text-inkLight block mb-0.5">03 · 제2장 — 독서 노트 및 사유 도구</span>
+                    <h4 class="font-serif text-sm sm:text-base font-medium text-ink">
+                      복리의 시간축과 ‘행동하지 않을 권리’에 대하여
+                    </h4>
+                  </div>
+                  <span class="accordion-chevron text-inkMuted text-xs shrink-0">▼</span>
+                </button>
+                <div class="accordion-content">
+                  <div class="accordion-inner">
+                    <div class="px-5 pb-5 pt-2 border-t border-hairline/70 space-y-3 text-sm text-inkMuted leading-relaxed">
+                      <blockquote class="pl-3.5 border-l-2 border-ink font-serif text-ink text-[13.5px]">
+                        “대부분의 손실은 무지 때문이 아니라, 가만히 기다리는 지루함을 견디지 못하는 조급함에서 비롯된다.”
+                      </blockquote>
+                      <p>
+                        단기 변동성과 구조적 변화를 구분하기 위해 저자가 제안하는 3가지 질문 체크리스트와 주요 사상가들의 대담 발췌문입니다.
+                      </p>
+                      <div class="pt-1 flex flex-wrap items-center gap-3 text-xs">
+                        <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#장기투자</span>
+                        <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#의사결정</span>
+                        <button onclick="jumpFromWikiToPreview(3)" class="ml-auto text-ink underline underline-offset-4 hover:opacity-75">
+                          본문 p.88 미리보기로 이동 →
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 카드 4 (제3장) -->
+              <div id="wiki-sec-ch4" class="wiki-chapter-block scroll-mt-24 accordion-item open border border-hairline rounded-lg bg-paper" data-chapter="ch4">
+                <button
+                  onclick="toggleAccordion(this)"
+                  class="w-full px-5 py-4 flex items-center justify-between text-left gap-4"
+                >
+                  <div>
+                    <span class="text-[11px] text-inkLight block mb-0.5">04 · 제3장 — 연표 및 데이터 아카이브</span>
+                    <h4 class="font-serif text-sm sm:text-base font-medium text-ink">
+                      주요 금융 위기별 유동성 경색 및 회복 기간 비교표
+                    </h4>
+                  </div>
+                  <span class="accordion-chevron text-inkMuted text-xs shrink-0">▼</span>
+                </button>
+                <div class="accordion-content">
+                  <div class="accordion-inner">
+                    <div class="px-5 pb-5 pt-2 border-t border-hairline/70 space-y-3 text-sm text-inkMuted leading-relaxed">
+                      <p>
+                        1929년 대공황, 1973년 오일쇼크, 2008년 글로벌 금융위기 당시의 실질 가치 회복 기간과 중앙은행의 정책 대응을 비교한 도표 보충 자료입니다.
+                      </p>
+                      <div class="pt-1 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div class="flex gap-2">
+                          <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#위기연대기</span>
+                          <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#도표해설</span>
+                        </div>
+                        <a
+                          href="https://smartstore.naver.com/horizonpress/products/11630929192"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="text-ink underline underline-offset-4 hover:opacity-75"
+                        >
+                          도서 본문에서 전체 도표 확인하기 (스토어) ↗
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 카드 5 (제4장 / 결론) -->
+              <div id="wiki-sec-ch5" class="wiki-chapter-block scroll-mt-24 accordion-item open border border-hairline rounded-lg bg-paper" data-chapter="ch5">
+                <button
+                  onclick="toggleAccordion(this)"
+                  class="w-full px-5 py-4 flex items-center justify-between text-left gap-4"
+                >
+                  <div>
+                    <span class="text-[11px] text-inkLight block mb-0.5">05 · 제4장 (결론) — 참고 문헌 및 색인</span>
+                    <h4 class="font-serif text-sm sm:text-base font-medium text-ink">
+                      불확실성과 함께 걷는 독자를 위한 추천 서목
+                    </h4>
+                  </div>
+                  <span class="accordion-chevron text-inkMuted text-xs shrink-0">▼</span>
+                </button>
+                <div class="accordion-content">
+                  <div class="accordion-inner">
+                    <div class="px-5 pb-5 pt-2 border-t border-hairline/70 space-y-3 text-sm text-inkMuted leading-relaxed">
+                      <p>
+                        본문 각 장에서 인용된 고전 경제학·철학 문헌의 원서 정보와 호라이즌프레스 후속 출간 예정 아카이브 목록을 정리했습니다.
+                      </p>
+                      <div class="pt-1 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div class="flex gap-2">
+                          <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#추천서목</span>
+                          <span class="px-2 py-0.5 bg-paperSub border border-hairline rounded text-inkMuted">#아카이브색인</span>
+                        </div>
+                        <a
+                          href="https://smartstore.naver.com/horizonpress/products/11630929192"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="text-ink underline underline-offset-4 hover:opacity-75"
+                        >
+                          네이버 스마트스토어에서 구매하기 →
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
           </div>
 
-          <footer class="bg-white border-t border-stone-200 mt-16">
-            <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex items-center justify-between text-xs text-stone-500">
-              <div>
-                <span>ⓒ 2026 Horizon Press Inc. 출판사 신고 제2025-000127호</span>
-              </div>
-            </div>
-          </footer>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 3. 하단 미니멀 푸터 -->
+  <footer class="w-full border-t border-hairline mt-16 py-8 text-xs text-inkMuted">
+    <div class="max-w-[1280px] mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="font-serif text-ink">
+        HORIZON PRESS <span class="text-inkLight font-sans ml-1">호라이즌프레스</span>
+      </div>
+      <div class="flex items-center gap-5">
+        <a href="https://smartstore.naver.com/horizonpress/products/11630929192" target="_blank" rel="noopener noreferrer" class="hover:text-ink transition-colors">
+          네이버 스마트스토어
+        </a>
+        <span>·</span>
+        <span>All rights reserved.</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 메시지 알림 토스트 (alert 대체) -->
+  <div
+    id="toastNotice"
+    class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-md bg-ink text-paper text-xs shadow-lg opacity-0 pointer-events-none transition-opacity duration-200"
+  ></div>
+
+  <script>
+    // =========================================================================
+    // 1. PDF.js 워커 설정 및 상태 관리
+    // =========================================================================
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const state = {
+      mode: 'preview',          // 'preview' | 'wiki'
+      sourceType: 'sample',     // 'sample' | 'pdf'
+      currentSpreadIndex: 0,    // 0부터 시작 (0 -> 1~2쪽, 1 -> 3~4쪽 ...)
+      zoomed: false,
+      fullscreen: false,
+      pdfDoc: null,
+      pdfTotalPages: 0,
+    };
+
+    // 기본 내장 샘플 도서 펼침면 데이터 (디자이너 PDF 업로드 전에도 즉시 아름다운 명조 조판으로 동작)
+    const sampleSpreads = [
+      {
+        left: {
+          runningHeader: '서문 · 숫자의 표면과 사유의 깊이',
+          pageNum: '005',
+          title: '서문: 읽히지 않는 행간에 대하여',
+          paragraphs: [
+            '우리는 매일 수많은 숫자와 차트를 마주합니다. 가격의 오르내림은 명쾌해 보이고, 통계는 흔들리지 않는 객관적 사실처럼 다가옵니다.',
+            '그러나 숫자가 기록되는 순간, 그 이면에 작동하던 인간의 망설임과 확신, 그리고 시대의 오래된 문법은 종종 지워지고 맙니다.',
+          ],
+          quote: '“시장을 이해한다는 것은 수식을 푸는 일이 아니라, 그 수식을 만들어낸 사람들의 사유를 읽는 일이다.”',
+        },
+        right: {
+          runningHeader: '사유의 지층과 자본의 문법',
+          pageNum: '006',
+          title: '',
+          paragraphs: [
+            '호라이즌프레스가 펴내는 이 책은 당장의 해답이나 성급한 예측을 건네지 않습니다. 대신 불확실성 앞에서도 흔들리지 않았던 사상가와 기록자들의 문장을 차분히 엮었습니다.',
+            '책장을 넘기며 마주하는 여백 속에서 독자 각자의 단단한 기준이 세워지기를 바랍니다.',
+          ],
+          ctaNote: true,
+        },
+      },
+      {
+        left: {
+          runningHeader: '제1장 · 자본의 역사는 어떻게 기억을 편집하는가',
+          pageNum: '024',
+          title: '제1장. 기억을 편집하는 자본',
+          paragraphs: [
+            '17세기 암스테르담의 운하 옆 거래소에서 처음 주식이 거래되던 날, 사람들은 눈앞에 보이지 않는 먼 바다 너머의 항해에 자신의 미래를 걸었습니다.',
+            '신뢰라는 추상적 가치가 종이 증서 위에 기입되면서, 자본은 비로소 시간을 앞당겨 쓰는 법을 배웠습니다.',
+          ],
+          quote: '',
+        },
+        right: {
+          runningHeader: '사유의 지층과 자본의 문법',
+          pageNum: '025',
+          title: '',
+          paragraphs: [
+            '역사는 언제나 승자의 장부만을 보존하려는 경향이 있습니다. 하지만 우리가 진짜 배워야 할 대목은 화려한 번영의 기록이 아니라, 광기가 지나간 자리에 남겨진 조용한 반성문입니다.',
+            '위키 자료실의 [제1장 원전 주석]에서 당시 거래소 기록 원문을 함께 살펴보실 수 있습니다.',
+          ],
+          ctaNote: false,
+        },
+      },
+      {
+        left: {
+          runningHeader: '제1장 · 자본의 역사는 어떻게 기억을 편집하는가',
+          pageNum: '026',
+          title: '가치와 가격 사이의 간극',
+          paragraphs: [
+            '가격은 매일 매 순간 시장이라는 광장에서 외쳐지는 목소리이지만, 가치는 오랜 시간에 걸쳐 서서히 증명되는 침묵의 영역입니다.',
+            '이 간극을 견뎌내는 힘은 정보의 속도가 아니라 사유의 깊이에서 나옵니다.',
+          ],
+          quote: '',
+        },
+        right: {
+          runningHeader: '사유의 지층과 자본의 문법',
+          pageNum: '027',
+          title: '',
+          paragraphs: [
+            '독자가 한 권의 책을 온전히 통과한다는 것은, 타인의 문장을 빌려 자신의 내면에 새로운 지층을 쌓는 과정과 같습니다.',
+            '이어지는 장에서는 위기의 순간마다 반복되었던 의사결정의 구조를 해부합니다.',
+          ],
+          ctaNote: true,
+        },
+      },
+      {
+        left: {
+          runningHeader: '제2장 · 장기적 안목과 고독한 의사결정의 조건',
+          pageNum: '088',
+          title: '제2장. 행동하지 않을 권리',
+          paragraphs: [
+            '군중과 같은 방향으로 걸을 때는 발걸음이 가볍지만, 그 길의 끝에 무엇이 있는지는 아무도 책임져 주지 않습니다.',
+            '진정한 안목은 모두가 움직일 때 멈춰 서서 질문할 수 있는 고독한 용기에서 비롯됩니다.',
+          ],
+          quote: '“대부분의 손실은 무지 때문이 아니라, 가만히 기다리는 지루함을 견디지 못하는 조급함에서 비롯된다.”',
+        },
+        right: {
+          runningHeader: '사유의 지층과 자본의 문법',
+          pageNum: '089',
+          title: '',
+          paragraphs: [
+            '미리보기 발췌본은 여기까지입니다. 전체 312쪽의 본문과 도표, 상세 주석은 종이책 본권에서 확인하실 수 있습니다.',
+          ],
+          ctaNote: true,
+        },
+      },
+    ];
+
+    // =========================================================================
+    // 2. 토스트 알림 유틸리티
+    // =========================================================================
+    function showToast(msg) {
+      const el = document.getElementById('toastNotice');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    // =========================================================================
+    // 3. 뷰 모드 전환 (책 미리보기 <-> 위키 자료실 + 미리보기 축소 애니메이션)
+    // =========================================================================
+    function switchMode(targetMode) {
+      state.mode = targetMode;
+
+      const btnPreview = document.getElementById('btnModePreview');
+      const btnWiki = document.getElementById('btnModeWiki');
+      const expandedBody = document.getElementById('expandedViewerBody');
+      const miniDock = document.getElementById('miniViewerDock');
+      const heading = document.getElementById('mainSectionHeading');
+
+      if (targetMode === 'preview') {
+        // 버튼 활성 상태
+        btnPreview.className =
+          'px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-ink text-paper shadow-sm';
+        btnPreview.setAttribute('aria-selected', 'true');
+
+        btnWiki.className =
+          'px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-inkMuted hover:text-ink';
+        btnWiki.setAttribute('aria-selected', 'false');
+
+        // 미니 도크 숨기고 플립북 확장
+        miniDock.classList.add('hidden');
+        miniDock.classList.remove('flex');
+        expandedBody.classList.remove('hidden');
+
+        heading.textContent = '도서 미리보기 및 보충 자료';
+        renderCurrentSpread('none');
+      } else {
+        // 버튼 활성 상태
+        btnWiki.className =
+          'px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-ink text-paper shadow-sm';
+        btnWiki.setAttribute('aria-selected', 'true');
+
+        btnPreview.className =
+          'px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-inkMuted hover:text-ink';
+        btnPreview.setAttribute('aria-selected', 'false');
+
+        // 플립북 본체를 상단 미니 바 형태로 축소 전환
+        expandedBody.classList.add('hidden');
+        miniDock.classList.remove('hidden');
+        miniDock.classList.add('flex');
+
+        heading.textContent = '위키 자료실 및 차례 아카이브';
+      }
+    }
+
+    // =========================================================================
+    // 4. 플립북 렌더링 (샘플 조판 + 업로드된 실제 PDF 모두 지원)
+    // =========================================================================
+    function getTotalSpreads() {
+      if (state.sourceType === 'pdf' && state.pdfDoc) {
+        return Math.ceil(state.pdfTotalPages / 2);
+      }
+      return sampleSpreads.length;
+    }
+
+    async function renderCurrentSpread(direction = 'next') {
+      const totalSpreads = getTotalSpreads();
+      if (state.currentSpreadIndex < 0) state.currentSpreadIndex = 0;
+      if (state.currentSpreadIndex >= totalSpreads) state.currentSpreadIndex = totalSpreads - 1;
+
+      const wrapper = document.getElementById('bookSpreadWrapper');
+      wrapper.classList.remove('animate-turn-next', 'animate-turn-prev');
+      void wrapper.offsetWidth; // 리플로우 트리거
+      if (direction === 'next') wrapper.classList.add('animate-turn-next');
+      if (direction === 'prev') wrapper.classList.add('animate-turn-prev');
+
+      // 슬라이더 & 페이지 카운터 업데이트
+      const slider = document.getElementById('pageRangeSlider');
+      slider.max = Math.max(0, totalSpreads - 1);
+      slider.value = state.currentSpreadIndex;
+
+      const prevBtn = document.getElementById('btnPrevPage');
+      const nextBtn = document.getElementById('btnNextPage');
+      prevBtn.disabled = state.currentSpreadIndex === 0;
+      nextBtn.disabled = state.currentSpreadIndex >= totalSpreads - 1;
+
+      if (state.sourceType === 'sample') {
+        document.getElementById('sampleSpreadView').classList.remove('hidden');
+        document.getElementById('pdfCanvasView').classList.add('hidden');
+        document.getElementById('pdfCanvasView').classList.remove('grid');
+
+        const spread = sampleSpreads[state.currentSpreadIndex];
+        renderSamplePageHTML(document.getElementById('leftSamplePage'), spread.left);
+        renderSamplePageHTML(document.getElementById('rightSamplePage'), spread.right);
+
+        const label = `${spread.left.pageNum.replace(/^0+/, '')}–${spread.right.pageNum.replace(/^0+/, '')} / 312쪽`;
+        document.getElementById('pageCounterText').textContent = label;
+        document.getElementById('miniPageIndicator').textContent = label;
+      } else if (state.sourceType === 'pdf' && state.pdfDoc) {
+        document.getElementById('sampleSpreadView').classList.add('hidden');
+        document.getElementById('pdfCanvasView').classList.remove('hidden');
+        document.getElementById('pdfCanvasView').classList.add('grid');
+
+        const leftPageNum = state.currentSpreadIndex * 2 + 1;
+        const rightPageNum = leftPageNum + 1;
+
+        await renderPdfPageToCanvas(leftPageNum, document.getElementById('pdfCanvasLeft'));
+
+        const rightCell = document.getElementById('pdfRightCell');
+        if (rightPageNum <= state.pdfTotalPages) {
+          rightCell.classList.remove('invisible');
+          await renderPdfPageToCanvas(rightPageNum, document.getElementById('pdfCanvasRight'));
+        } else {
+          rightCell.classList.add('invisible');
+        }
+
+        const endNum = Math.min(rightPageNum, state.pdfTotalPages);
+        const label = `${leftPageNum}${endNum > leftPageNum ? '–' + endNum : ''} / ${state.pdfTotalPages}쪽`;
+        document.getElementById('pageCounterText').textContent = label;
+        document.getElementById('miniPageIndicator').textContent = label;
+      }
+    }
+
+    function renderSamplePageHTML(container, pageData) {
+      const titleHtml = pageData.title
+        ? `<h4 class="font-serif text-base sm:text-lg font-semibold text-ink mb-4">${pageData.title}</h4>`
+        : '';
+
+      const parasHtml = pageData.paragraphs
+        .map((p) => `<p class="font-serif text-[13.5px] sm:text-[14px] leading-[1.85] text-ink/90 mb-3.5">${p}</p>`)
+        .join('');
+
+      const quoteHtml = pageData.quote
+        ? `<blockquote class="my-4 pl-3 border-l border-ink font-serif text-xs sm:text-[13px] leading-relaxed text-inkMuted">${pageData.quote}</blockquote>`
+        : '';
+
+      const ctaHtml = pageData.ctaNote
+        ? `<div class="mt-4 pt-3 border-t border-hairline flex items-center justify-between text-[11px] text-inkMuted">
+             <span>호라이즌프레스 발췌본</span>
+             <a href="https://smartstore.naver.com/horizonpress/products/11630929192" target="_blank" rel="noopener noreferrer" class="text-ink underline underline-offset-4">본권 구매 ↗</a>
+           </div>`
+        : '';
+
+      container.innerHTML = `
+        <div>
+          <div class="text-[10px] text-inkLight font-serif pb-3 mb-4 border-b border-hairline/70 flex justify-between">
+            <span>${pageData.runningHeader}</span>
+          </div>
+          ${titleHtml}
+          ${parasHtml}
+          ${quoteHtml}
+        </div>
+        <div>
+          ${ctaHtml}
+          <div class="mt-3 text-center font-serif text-[11px] text-inkLight">
+            — ${pageData.pageNum} —
+          </div>
         </div>
       `;
-
-      if (state.view === 'detail' && state.activeSectionId) {
-        updateActiveNavHighlight(state.activeSectionId);
-      }
     }
 
-    // =========================================================================
-    // 9. Airtable 보안 중계 API 연동 및 초기화
-    // =========================================================================
-    async function loadRemoteAirtableArchive() {
+    async function renderPdfPageToCanvas(pageNum, canvas) {
       try {
-        const res = await fetch(ARCHIVE_API_ENDPOINT, {
-          method: 'GET',
-          headers: { Accept: 'application/json' }
-        });
-        if (!res.ok) return;
+        const page = await state.pdfDoc.getPage(pageNum);
+        const viewport = page.getViewport({ scale: 1.45 });
+        const ctx = canvas.getContext('2d');
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
 
-        const payload = await res.json();
-        if (payload && Array.isArray(payload.books) && payload.books.length > 0) {
-          archiveBooks = payload.books;
-          state.dataSource = 'airtable';
-
-          const exists = archiveBooks.some((b) => b.id === state.selectedBookId);
-          if (!exists) {
-            state.selectedBookId = archiveBooks[0].id;
-          }
-          renderApp();
-        }
-      } catch (_err) {
-        // 로컬 파일 실행 또는 API 미연결 시 기본 내장 데이터(DEFAULT_ARCHIVE_DATA)를 그대로 사용
-      }
-    }
-
-    function applyRouteFromHash() {
-      const hash = window.location.hash || '';
-      const bookMatch = hash.match(/#book\/([^/]+)(?:\/(.+))?/);
-
-      if (bookMatch) {
-        const targetBookId = decodeURIComponent(bookMatch[1]);
-        const targetSectionId = bookMatch[2] ? decodeURIComponent(bookMatch[2]) : null;
-        const foundBook = archiveBooks.find((b) => b.id === targetBookId);
-        if (foundBook) {
-          state.view = 'detail';
-          state.selectedBookId = foundBook.id;
-          if (targetSectionId) {
-            state.activeSectionId = targetSectionId;
-          }
-          return targetSectionId;
-        }
-      }
-      return null;
-    }
-
-    async function initArchiveApp() {
-      try {
-        const initialSectionId = applyRouteFromHash();
-        renderApp();
-
-        if (state.view === 'detail' && initialSectionId) {
-          setTimeout(() => {
-            scrollToSection(initialSectionId, false);
-          }, 120);
-        }
-
-        // 백그라운드에서 보안 API(/api/archive)를 통해 Airtable 최신 데이터를 불러옵니다.
-        await loadRemoteAirtableArchive();
-
-        if (state.dataSource === 'airtable') {
-          const syncedSectionId = applyRouteFromHash();
-          renderApp();
-          if (state.view === 'detail' && syncedSectionId) {
-            setTimeout(() => {
-              scrollToSection(syncedSectionId, false);
-            }, 120);
-          }
-        }
+        await page.render({
+          canvasContext: ctx,
+          viewport: viewport,
+        }).promise;
       } catch (err) {
-        const root = document.getElementById('app-root');
-        if (root) {
-          root.innerHTML = `
-            <div class="max-w-xl mx-auto my-16 p-6 bg-white border border-stone-200 rounded-xl text-center">
-              <p class="font-semibold text-stone-900 mb-2">화면을 불러오는 중 문제가 발생했습니다.</p>
-              <p class="text-sm text-stone-600 mb-4">${escapeHtml(err && err.message ? err.message : '오류')}</p>
-              <button type="button" onclick="location.reload()" class="px-4 py-2 text-sm font-medium bg-stone-900 text-white rounded-lg">새로고침</button>
-            </div>
-          `;
-        }
+        console.error('PDF 페이지 렌더링 오류:', err);
       }
     }
 
-    window.addEventListener('hashchange', () => {
-      const targetSectionId = applyRouteFromHash();
-      renderApp();
-      if (state.view === 'detail' && targetSectionId) {
-        setTimeout(() => scrollToSection(targetSectionId, false), 100);
+    function prevSpread() {
+      if (state.currentSpreadIndex > 0) {
+        state.currentSpreadIndex -= 1;
+        renderCurrentSpread('prev');
+      }
+    }
+
+    function nextSpread() {
+      if (state.currentSpreadIndex < getTotalSpreads() - 1) {
+        state.currentSpreadIndex += 1;
+        renderCurrentSpread('next');
+      }
+    }
+
+    function jumpToSpreadIndex(idx) {
+      const dir = idx >= state.currentSpreadIndex ? 'next' : 'prev';
+      state.currentSpreadIndex = idx;
+      renderCurrentSpread(dir);
+    }
+
+    // =========================================================================
+    // 5. 로컬 PDF 파일 업로드 핸들러 (디자이너 원본 PDF 무제한 테스트)
+    // =========================================================================
+    document.getElementById('pdfUploadInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      if (!window.pdfjsLib) {
+        showToast('PDF 뷰어 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.');
+        return;
+      }
+
+      try {
+        showToast('PDF 원고를 불러오고 있습니다...');
+        const arrayBuffer = await file.arrayBuffer();
+        const loadedPdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+        state.pdfDoc = loadedPdf;
+        state.pdfTotalPages = loadedPdf.numPages;
+        state.sourceType = 'pdf';
+        state.currentSpreadIndex = 0;
+
+        document.getElementById('pdfFileName').textContent = `${file.name} (${loadedPdf.numPages}쪽)`;
+        await renderCurrentSpread('next');
+        showToast(`'${file.name}' 로드 완료 (${loadedPdf.numPages}페이지)`);
+      } catch (error) {
+        console.error(error);
+        showToast('PDF 파일을 여는 중 오류가 발생했습니다.');
       }
     });
 
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initArchiveApp);
-    } else {
-      initArchiveApp();
+    // =========================================================================
+    // 6. 확대 & 전체화면 제어
+    // =========================================================================
+    function toggleZoom() {
+      state.zoomed = !state.zoomed;
+      const wrapper = document.getElementById('bookSpreadWrapper');
+      const btn = document.getElementById('btnZoomToggle');
+
+      if (state.zoomed) {
+        wrapper.style.transform = 'scale(1.16)';
+        btn.textContent = '원래 크기';
+      } else {
+        wrapper.style.transform = 'scale(1)';
+        btn.textContent = '확대';
+      }
     }
+
+    function toggleFullscreen() {
+      state.fullscreen = !state.fullscreen;
+      const container = document.getElementById('viewerContainer');
+      const btn = document.getElementById('btnFullscreen');
+
+      if (state.fullscreen) {
+        container.classList.add('viewer-fullscreen');
+        btn.textContent = '전체화면 닫기';
+        document.body.style.overflow = 'hidden';
+      } else {
+        container.classList.remove('viewer-fullscreen');
+        btn.textContent = '전체화면';
+        document.body.style.overflow = '';
+      }
+    }
+
+    // 키보드 좌우 화살표 및 ESC 지원
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.fullscreen) {
+        toggleFullscreen();
+      } else if (state.mode === 'preview') {
+        if (e.key === 'ArrowRight') nextSpread();
+        if (e.key === 'ArrowLeft') prevSpread();
+      }
+    });
+
+    // =========================================================================
+    // 7. 차례 & 위키 자료실 인터랙션
+    // =========================================================================
+    // 3. 뷰 모드 전환 (책 미리보기 <-> 위키 자료실 + 좌측 차례 드로어 연동)
+    // =========================================================================
+    function switchMode(targetMode) {
+      state.mode = targetMode;
+
+      const btnPreview = document.getElementById('btnModePreview');
+      const btnWiki = document.getElementById('btnModeWiki');
+      const expandedBody = document.getElementById('expandedViewerBody');
+      const miniDock = document.getElementById('miniViewerDock');
+      const heading = document.getElementById('mainSectionHeading');
+      const tocDrawer = document.getElementById('sidebarTocDrawer');
+      const coverWrap = document.getElementById('sidebarCoverWrap');
+
+      if (targetMode === 'preview') {
+        // 버튼 활성 상태
+        btnPreview.className =
+          'px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-ink text-paper shadow-sm';
+        btnPreview.setAttribute('aria-selected', 'true');
+
+        btnWiki.className =
+          'px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-inkMuted hover:text-ink';
+        btnWiki.setAttribute('aria-selected', 'false');
+
+        // 좌측 차례 드로어 접기 & 표지 원래 크기 복원
+        tocDrawer.classList.remove('expanded');
+        coverWrap.classList.remove('lg:max-w-[140px]');
+        coverWrap.classList.add('max-w-[205px]');
+
+        // 미니 도크 숨기고 플립북 확장
+        miniDock.classList.add('hidden');
+        miniDock.classList.remove('flex');
+        expandedBody.classList.remove('hidden');
+
+        heading.textContent = '도서 미리보기 및 보충 자료';
+        renderCurrentSpread('none');
+      } else {
+        // 버튼 활성 상태
+        btnWiki.className =
+          'px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 bg-ink text-paper shadow-sm';
+        btnWiki.setAttribute('aria-selected', 'true');
+
+        btnPreview.className =
+          'px-3.5 py-2 rounded-md text-xs sm:text-sm font-medium transition-all flex items-center gap-1.5 text-inkMuted hover:text-ink';
+        btnPreview.setAttribute('aria-selected', 'false');
+
+        // 좌측 차례 드로어 펼치기 & 표지 컴팩트 축소로 한 화면 수용성 확보
+        tocDrawer.classList.add('expanded');
+        coverWrap.classList.remove('max-w-[205px]');
+        coverWrap.classList.add('lg:max-w-[140px]');
+
+        // 플립북 본체를 상단 미니 바 형태로 축소 전환
+        expandedBody.classList.add('hidden');
+        miniDock.classList.remove('hidden');
+        miniDock.classList.add('flex');
+
+        heading.textContent = '위키 자료실 및 차례 아카이브';
+      }
+    }
+
+    // =========================================================================
+    // 4. 플립북 렌더링 (샘플 조판 + 업로드된 실제 PDF 모두 지원)
+// ... existing code ... -->
+    // =========================================================================
+    // 7. 차례 & 위키 자료실 인터랙션 (좌측 차례 <-> 우측 아카이브 양방향 연동)
+    // =========================================================================
+    function setActiveSidebarToc(targetId) {
+      document.querySelectorAll('.sidebar-toc-btn').forEach((btn) => {
+        if (btn.dataset.tocTarget === targetId) {
+          btn.className =
+            'sidebar-toc-btn w-full flex items-start gap-2 px-2.5 py-1.5 rounded text-left text-ink font-medium bg-paperSub border-l-2 border-ink transition-colors';
+        } else {
+          btn.className =
+            'sidebar-toc-btn w-full flex items-start gap-2 px-2.5 py-1.5 rounded text-left text-inkMuted hover:text-ink hover:bg-paperSub/60 border-l-2 border-transparent transition-colors';
+        }
+      });
+    }
+
+    function scrollToWikiChapter(targetId) {
+      // 필터가 걸려 있다면 전체 보기로 복원
+      filterWiki('all');
+      setActiveSidebarToc(targetId);
+
+      const targetEl = document.getElementById(targetId);
+      if (!targetEl) return;
+
+      targetEl.classList.add('open');
+      targetEl.classList.remove('chapter-highlight');
+      void targetEl.offsetWidth;
+      targetEl.classList.add('chapter-highlight');
+
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function toggleAccordion(buttonEl) {
+      const item = buttonEl.closest('.accordion-item');
+      item.classList.toggle('open');
+    }
+
+    function filterWiki(chapterTag) {
+      // 필터 버튼 스타일 갱신
+      document.querySelectorAll('.wiki-filter-btn').forEach((btn) => {
+        if (btn.dataset.filter === chapterTag) {
+          btn.className = 'wiki-filter-btn px-2.5 py-1 rounded border border-ink bg-ink text-paper';
+        } else {
+          btn.className =
+            'wiki-filter-btn px-2.5 py-1 rounded border border-hairline bg-paper text-inkMuted hover:text-ink';
+        }
+      });
+
+      // 해당 챕터 카드만 필터링
+      document.querySelectorAll('#wikiAccordionList .accordion-item').forEach((card) => {
+        if (chapterTag === 'all' || card.dataset.chapter === chapterTag) {
+          card.classList.remove('hidden');
+          if (chapterTag !== 'all') card.classList.add('open');
+        } else {
+          card.classList.add('hidden');
+        }
+      });
+    }
+
+    // 차례 항목 클릭 시: 미리보기 범위면 미리보기 이동, 아니면 위키 자료실 모드로 전환 후 해당 카드 펼침
+    function handleChapterClick(spreadIdx, chapterTag) {
+      if (spreadIdx !== null && state.sourceType === 'sample') {
+        switchMode('preview');
+        jumpToSpreadIndex(spreadIdx);
+        document.getElementById('viewerContainer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } else {
+        switchMode('wiki');
+        scrollToWikiChapter(`wiki-sec-${chapterTag}`);
+      }
+    }
+
+    // 위키 카드 내부에서 '본문 미리보기로 이동' 클릭 시
+    function jumpFromWikiToPreview(spreadIdx) {
+      switchMode('preview');
+      if (state.sourceType === 'sample') {
+        jumpToSpreadIndex(spreadIdx);
+      }
+      document.getElementById('viewerContainer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // 우측 위키 아카이브 스크롤 시 좌측 차례 활성 표시 자동 업데이트 (IntersectionObserver)
+    function initWikiScrollObserver() {
+      const blocks = document.querySelectorAll('.wiki-chapter-block');
+      if (!blocks.length || !('IntersectionObserver' in window)) return;
+
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (state.mode !== 'wiki') return;
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              setActiveSidebarToc(entry.target.id);
+            }
+          });
+        },
+        {
+          rootMargin: '-18% 0px -62% 0px',
+          threshold: 0.05,
+        }
+      );
+
+      blocks.forEach((block) => observer.observe(block));
+    }
+
+    // 초기 렌더링
+    window.addEventListener('DOMContentLoaded', () => {
+      renderCurrentSpread('none');
+      initWikiScrollObserver();
+    });
   </script>
 </body>
 </html>
