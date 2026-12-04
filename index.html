@@ -1105,6 +1105,8 @@
       }
       updateActiveNavHighlight(sectionId);
       highlightRightSection(sectionId);
+      const firstCard = el ? el.querySelector('[id^="mat-"]') : null;
+      if (firstCard) applySimulatedCardHover(firstCard);
     }
 
     function highlightLeftMaterialOnHover(matKey, isHover) {
@@ -1128,7 +1130,36 @@
       });
     }
 
-    function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
+        function clearSimulatedCardHover() {
+      document.querySelectorAll('[data-sim-hover="true"]').forEach((el) => {
+        el.removeAttribute('data-sim-hover');
+        el.classList.remove('border-stone-900/45', 'shadow-md', '-translate-y-0.5');
+        const dot = el.querySelector('[data-card-title-dot]');
+        if (dot) {
+          dot.classList.remove('opacity-100');
+          dot.classList.add('opacity-0');
+        }
+      });
+    }
+
+    function applySimulatedCardHover(cardEl) {
+      clearSimulatedCardHover();
+      if (!cardEl) return;
+      cardEl.setAttribute('data-sim-hover', 'true');
+      cardEl.classList.add('border-stone-900/45', 'shadow-md', '-translate-y-0.5');
+      const dot = cardEl.querySelector('[data-card-title-dot]');
+      if (dot) {
+        dot.classList.remove('opacity-0');
+        dot.classList.add('opacity-100');
+      }
+      setTimeout(() => {
+        if (cardEl.getAttribute('data-sim-hover') === 'true') {
+          clearSimulatedCardHover();
+        }
+      }, 1500);
+    }
+
+function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       state.activeSectionId = sectionId;
       state.activeMaterialKey = `${sectionId}-${matIdx}`;
       syncMaterialActiveDots();
@@ -1146,7 +1177,7 @@
       if (scrollTarget) {
         scrollTarget.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
         if (targetCard) {
-          targetCard.classList.remove('ring-2', 'ring-stone-800', 'ring-stone-900', 'ring-offset-2');
+          applySimulatedCardHover(targetCard);
         }
       }
       updateActiveNavHighlight(sectionId);
@@ -1262,7 +1293,7 @@
       return `
         <article
           id="mat-${escapeHtml(sectionId)}-${matIdx}"
-          onmouseenter="highlightLeftMaterialOnHover('${escapeHtml(sectionId)}-${matIdx}', true)"
+          onmouseenter="clearSimulatedCardHover(); highlightLeftMaterialOnHover('${escapeHtml(sectionId)}-${matIdx}', true)"
           onmouseleave="highlightLeftMaterialOnHover('${escapeHtml(sectionId)}-${matIdx}', false)"
           class="group/matcard bg-white border border-stone-200/90 rounded-xl p-5 shadow-xs hover:border-stone-900/45 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150"
         >
@@ -1284,7 +1315,7 @@
           </div>
 
           <h4 class="text-base font-bold text-stone-900 mb-1.5 flex items-center gap-2">
-            <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover/matcard:opacity-100 transition-opacity"></span>
+            <span data-card-title-dot class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover/matcard:opacity-100 transition-opacity"></span>
             <span>${escapeHtml(mat.title)}</span>
           </h4>
           ${
