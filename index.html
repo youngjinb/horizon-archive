@@ -1062,15 +1062,22 @@
       highlightRightSection(sectionId);
     }
 
+    function highlightLeftMaterialOnHover(matKey, isHover) {
+      const btn = document.querySelector(`[data-nav-material="${matKey}"]`);
+      if (!btn) return;
+      const dot = btn.querySelector('[data-material-dot]');
+      if (dot) {
+        dot.classList.toggle('opacity-100', isHover);
+        dot.classList.toggle('opacity-0', !isHover);
+      }
+      btn.classList.toggle('bg-stone-100/90', isHover);
+      btn.classList.toggle('text-stone-950', isHover);
+    }
+
     function syncMaterialActiveDots() {
       document.querySelectorAll('[data-nav-material]').forEach((btn) => {
         const key = btn.getAttribute('data-nav-material');
-        const dot = btn.querySelector('[data-material-dot]');
         const isAct = Boolean(state.activeMaterialKey) && state.activeMaterialKey === key;
-        if (dot) {
-          dot.classList.toggle('opacity-100', isAct);
-          dot.classList.toggle('opacity-0', !isAct);
-        }
         btn.classList.toggle('font-semibold', isAct);
         btn.classList.toggle('text-stone-950', isAct);
       });
@@ -1111,7 +1118,7 @@
         const isCurrent = btn.getAttribute('data-nav-section') === sectionId;
         const hasMaterials = btn.getAttribute('data-has-materials') === 'true';
 
-        btn.className = 'w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ' + (
+        btn.className = 'group/sec w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ' + (
           isCurrent
             ? 'text-stone-950 font-semibold'
             : hasMaterials
@@ -1131,12 +1138,7 @@
     function syncChapterActiveIndicators() {
       document.querySelectorAll('[data-nav-chapter]').forEach((btn) => {
         const chId = btn.getAttribute('data-nav-chapter');
-        const dot = btn.querySelector('[data-chapter-dot]');
         const isActive = Boolean(state.activeChapterId) && state.activeChapterId === chId;
-        if (dot) {
-          dot.classList.toggle('opacity-100', isActive);
-          dot.classList.toggle('opacity-0', !isActive);
-        }
         btn.classList.toggle('text-stone-950', isActive);
       });
 
@@ -1221,7 +1223,9 @@
       return `
         <article
           id="mat-${escapeHtml(sectionId)}-${matIdx}"
-          class="bg-white border border-stone-200/90 rounded-xl p-5 shadow-xs hover:border-stone-300 transition-all"
+          onmouseenter="highlightLeftMaterialOnHover('${escapeHtml(sectionId)}-${matIdx}', true)"
+          onmouseleave="highlightLeftMaterialOnHover('${escapeHtml(sectionId)}-${matIdx}', false)"
+          class="group/matcard bg-white border border-stone-200/90 rounded-xl p-5 shadow-xs hover:border-stone-900/45 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
             <div class="flex items-center gap-2">
@@ -1240,7 +1244,10 @@
             </button>
           </div>
 
-          <h4 class="text-base font-bold text-stone-900 mb-1.5">${escapeHtml(mat.title)}</h4>
+          <h4 class="text-base font-bold text-stone-900 mb-1.5 flex items-center gap-2">
+            <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover/matcard:opacity-100 transition-opacity"></span>
+            <span>${escapeHtml(mat.title)}</span>
+          </h4>
           ${
             mat.description
               ? `<p class="text-sm text-stone-600 leading-relaxed mb-4 whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>`
@@ -2175,16 +2182,16 @@
                   </span>
                 </div>
 
-                <div class="space-y-4">
+                <div class="space-y-3">
                   ${book.chapters
                     .map(
                       (ch, chIdx) => `
-                    <div>
+                    <div class="rounded-xl bg-stone-50/80 border border-stone-200/80 p-2.5">
                       <button
                         type="button"
                         data-nav-chapter="chap-${chIdx}"
                         onclick="scrollToChapter(${chIdx})"
-                        class="group/chap w-full text-left text-xs font-bold px-2 py-1.5 rounded-lg mb-1 cursor-pointer flex items-center justify-between gap-2 transition-colors ${
+                        class="group/chap w-full text-left text-xs font-bold px-1.5 py-1 rounded-md mb-1.5 cursor-pointer flex items-center justify-between gap-2 transition-colors ${
                           state.activeChapterId === `chap-${chIdx}`
                             ? 'text-stone-950'
                             : 'text-stone-800 hover:text-stone-950'
@@ -2193,9 +2200,7 @@
                         <span class="flex items-center gap-2 min-w-0">
                           <span
                             data-chapter-dot
-                            class="w-2 h-2 rounded-full shrink-0 ${bookTheme.dotColor} transition-opacity ${
-                              state.activeChapterId === `chap-${chIdx}` ? 'opacity-100' : 'opacity-0 group-hover/chap:opacity-100'
-                            }"
+                            class="w-2 h-2 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover/chap:opacity-100 transition-opacity"
                           ></span>
                           <span class="truncate">${escapeHtml(ch.chapterTitle)}</span>
                         </span>
@@ -2208,16 +2213,14 @@
                             const matCount = materials.length;
                             const hasMaterials = matCount > 0;
 
-                            const activeBtnClass = `border ${bookTheme.activeBorder}`;
-
                             return `
-                            <li>
+                            <li class="rounded-lg ${hasMaterials ? 'bg-white border border-stone-200/70' : ''}">
                               <button
                                 type="button"
                                 data-nav-section="${sec.id}"
                                 data-has-materials="${hasMaterials}"
                                 onclick="handleTocClick('${sec.id}', ${hasMaterials})"
-                                class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
+                                class="group/sec w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
                                   active
                                     ? 'text-stone-950 font-semibold'
                                     : hasMaterials
@@ -2225,10 +2228,8 @@
                                     : 'text-stone-400 hover:text-stone-600'
                                 }"
                               >
-                                <span class="flex items-start gap-1.5 min-w-0 group/sec">
-                                  <span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} transition-opacity ${
-                                    active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                                  }"></span>
+                                <span class="flex items-start gap-1.5 min-w-0">
+                                  <span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover/sec:opacity-100 transition-opacity"></span>
                                   <span class="line-clamp-2">${escapeHtml(sec.title)}</span>
                                 </span>
                                 <span class="shrink-0 flex flex-col items-end gap-1">
@@ -2266,11 +2267,7 @@
                                         <span class="flex items-center gap-1.5 min-w-0">
                                           <span
                                             data-material-dot
-                                            class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} transition-opacity ${
-                                              state.activeMaterialKey === `${sec.id}-${mIdx}`
-                                                ? 'opacity-100'
-                                                : 'opacity-0 group-hover/mat:opacity-100'
-                                            }"
+                                            class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover/mat:opacity-100 transition-opacity"
                                           ></span>
                                           <span class="truncate group-hover/mat:underline">${escapeHtml(mat.title)}</span>
                                         </span>
