@@ -117,6 +117,7 @@
         name: 'black',
         badgeBg: 'bg-zinc-900/10 text-zinc-900 border-zinc-900/15',
         pageTag: 'bg-zinc-900/10 text-zinc-900 border-transparent',
+        softTintBtn: 'bg-zinc-900/10 text-zinc-900 hover:bg-zinc-900/15',
         dotColor: 'bg-zinc-900',
         quoteBg: 'bg-stone-100/80 border-stone-300/90 border-l-zinc-900',
         quoteMark: 'text-zinc-400',
@@ -132,6 +133,7 @@
         name: 'red',
         badgeBg: 'bg-[#7C231D]/12 text-[#7C231D] border-[#7C231D]/15',
         pageTag: 'bg-[#7C231D]/12 text-[#7C231D] border-transparent',
+        softTintBtn: 'bg-[#7C231D]/12 text-[#7C231D] hover:bg-[#7C231D]/18',
         dotColor: 'bg-[#7C231D]',
         quoteBg: 'bg-rose-50/55 border-rose-200/80 border-l-[#7C231D]',
         quoteMark: 'text-[#7C231D]/45',
@@ -147,6 +149,7 @@
         name: 'gold',
         badgeBg: 'bg-amber-700/12 text-amber-900 border-amber-700/15',
         pageTag: 'bg-amber-700/12 text-amber-900 border-transparent',
+        softTintBtn: 'bg-amber-700/12 text-amber-900 hover:bg-amber-700/18',
         dotColor: 'bg-amber-600',
         quoteBg: 'bg-amber-50/50 border-amber-200/80 border-l-amber-600',
         quoteMark: 'text-amber-500/60',
@@ -162,6 +165,7 @@
         name: 'green',
         badgeBg: 'bg-emerald-800/12 text-emerald-900 border-emerald-800/15',
         pageTag: 'bg-emerald-800/12 text-emerald-900 border-transparent',
+        softTintBtn: 'bg-emerald-800/12 text-emerald-900 hover:bg-emerald-800/18',
         dotColor: 'bg-emerald-800',
         quoteBg: 'bg-emerald-50/55 border-emerald-200/80 border-l-emerald-800',
         quoteMark: 'text-emerald-700/45',
@@ -935,6 +939,19 @@
       renderApp();
     }
 
+    function highlightRightSection(sectionId) {
+      document.querySelectorAll('[id^="sec-"]').forEach((el) => {
+        el.classList.remove('ring-2', 'ring-stone-900', 'ring-offset-2');
+      });
+      const target = document.getElementById(`sec-${sectionId}`);
+      if (target) {
+        target.classList.add('ring-2', 'ring-stone-900', 'ring-offset-2');
+        setTimeout(() => {
+          target.classList.remove('ring-2', 'ring-stone-900', 'ring-offset-2');
+        }, 1600);
+      }
+    }
+
     function scrollToSection(sectionId, smooth = true) {
       if (state.detailTab !== 'wiki') {
         state.detailTab = 'wiki';
@@ -943,6 +960,7 @@
         setTimeout(() => {
           const el = document.getElementById(`sec-${sectionId}`);
           if (el) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+          highlightRightSection(sectionId);
         }, 60);
         return;
       }
@@ -952,6 +970,7 @@
         el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
       }
       updateActiveNavHighlight(sectionId);
+      highlightRightSection(sectionId);
     }
 
     function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
@@ -1015,10 +1034,8 @@
     }
 
     function hasExtraModalContent(mat) {
-      const alreadyShownInCard = Boolean(mat.quoteText) || Boolean(mat.chartData);
-      if (alreadyShownInCard) return false;
       const descLen = (mat.description || '').trim().length;
-      return descLen > 140;
+      return descLen > 90 || Boolean(mat.quoteText) || Boolean(mat.chartData);
     }
 
     function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
@@ -1341,8 +1358,8 @@
 
                     <div class="mt-4 pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500">
                       <span class="font-bold tracking-wide text-stone-600">위키 자료 하이라이트</span>
-                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${bookTheme.activeBadge} shadow-2xs">
-                        <span class="w-1.5 h-1.5 rounded-full bg-white/85"></span>
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${bookTheme.badgeBg}">
+                        <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
                         자료 총 ${totalCount}건
                       </span>
                     </div>
@@ -1385,9 +1402,9 @@
                       <button
                         type="button"
                         onclick="navigateToBook('${book.id}')"
-                        class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold ${bookTheme.primaryBtn} transition-colors cursor-pointer"
+                        class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold ${bookTheme.softTintBtn} transition-colors cursor-pointer"
                       >
-                        위키 자료실 열기 →
+                        자세히 보기
                       </button>
                       <a
                         href="${escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK))}"
@@ -1509,7 +1526,6 @@
       const isMini = state.detailTab === 'wiki';
       const customPdf = state.customPdfByBook[book.id] || null;
       const pdfUrl = customPdf ? customPdf.url : sanitizeUrl(book.previewPdfUrl || '', '');
-      const storeUrl = escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK));
 
       if (isMini) {
         return `
@@ -1533,14 +1549,6 @@
               >
                 미리보기 펼치기 ↕
               </button>
-              <a
-                href="${storeUrl}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
-              >
-                도서 구매 ↗
-              </a>
             </div>
           </section>
         `;
@@ -1572,16 +1580,8 @@
               <iframe src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0" title="${escapeHtml(book.title)} 미리보기 PDF" class="w-full h-full border-0"></iframe>
             </div>
 
-            <div class="pt-2 flex flex-wrap items-center justify-between gap-3">
+            <div class="pt-2">
               <p class="text-xs text-stone-500">전체 내용은 호라이즌프레스 공식 스토어에서 만나보실 수 있습니다.</p>
-              <a
-                href="${storeUrl}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="px-4 py-2 rounded-xl text-xs font-semibold ${bookTheme.primaryBtn} transition-colors"
-              >
-                네이버 스마트스토어에서 도서 구매 ↗
-              </a>
             </div>
           </section>
         `;
@@ -1664,15 +1664,7 @@
                     : `
                   <div class="h-full flex flex-col items-center justify-center text-center py-8">
                     <p class="font-serif-kr text-sm font-bold text-stone-900 mb-1.5">미리보기 발췌 끝</p>
-                    <p class="text-xs text-stone-500 mb-4">전체 본문과 도표는 도서에서 확인하실 수 있습니다.</p>
-                    <a
-                      href="${storeUrl}"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="px-4 py-2 rounded-xl text-xs font-semibold ${bookTheme.primaryBtn} transition-colors"
-                    >
-                      도서 구매하기 ↗
-                    </a>
+                    <p class="text-xs text-stone-500">전체 본문과 도표는 도서에서 확인하실 수 있습니다.</p>
                   </div>
                 `
                 }
@@ -1708,14 +1700,6 @@
               >
                 위키 자료실 보기 →
               </button>
-              <a
-                href="${storeUrl}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="px-4 py-2 rounded-xl text-xs font-semibold ${bookTheme.primaryBtn} transition-colors"
-              >
-                스마트스토어 구매 ↗
-              </a>
             </div>
           </div>
         </section>
