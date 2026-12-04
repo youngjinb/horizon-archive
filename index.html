@@ -13,7 +13,7 @@
   />
   <style>
     :root {
-      --bg-paper: #FAF9F6;
+      --bg-paper: #F2EFE9;
       --ink-black: #111111;
       --accent-gray: #4B5563;
     }
@@ -1396,7 +1396,7 @@
       const filteredBooks = getFilteredBooks();
 
       return `
-        <section class="border-b border-stone-200/80 bg-[#FAF9F6]">
+        <section class="border-b border-stone-200/80 bg-[#F2EFE9]">
           <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
             <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
               <div>
@@ -1604,8 +1604,8 @@
           </div>
 
           <div class="flipbook-stage">
-            <div class="flipbook-spread grid grid-cols-1 md:grid-cols-2 rounded-2xl border border-stone-200/90 bg-[#FAF9F6] overflow-hidden shadow-inner min-h-[340px]">
-              <div class="p-6 sm:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-200/80 bg-[#FAF9F6]">
+            <div class="flipbook-spread grid grid-cols-1 md:grid-cols-2 rounded-2xl border border-stone-200/90 bg-[#F2EFE9] overflow-hidden shadow-inner min-h-[340px]">
+              <div class="p-6 sm:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-200/80 bg-[#F2EFE9]">
                 <div>
                   <div class="flex items-center justify-between text-[11px] text-stone-400 mb-4">
                     <span>${escapeHtml(book.title)}</span>
@@ -1706,60 +1706,34 @@
       `;
     }
 
-    function renderReviewsAndSocialSection(book, bookTheme) {
+    function renderReaderReviewsSidebarCard(book, bookTheme) {
       const reviews = Array.isArray(book.readerReviews) ? book.readerReviews : [];
-      const socials = Array.isArray(book.socialLinks) && book.socialLinks.length > 0
-        ? book.socialLinks
-        : [
-            { label: '호라이즌프레스 유튜브', url: 'https://www.youtube.com' },
-            { label: '호라이즌프레스 인스타그램', url: 'https://www.instagram.com' }
-          ];
+      if (reviews.length === 0) return '';
 
       return `
-        <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+        <section aria-label="독자 리뷰" class="bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-3.5 transition-all duration-300">
+          <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-stone-100">
             <div class="flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
-              <h2 class="text-sm font-bold text-stone-900">독자 리뷰 및 공식 채널</h2>
+              <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
+              <h2 class="text-xs font-bold uppercase tracking-wider text-stone-800">독자 리뷰</h2>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              ${socials
-                .map(
-                  (item) => `
-                <a
-                  href="${escapeHtml(sanitizeUrl(item.url, '#'))}"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
-                >
-                  ${escapeHtml(item.label)} ↗
-                </a>
-              `
-                )
-                .join('')}
-            </div>
+            <span class="text-[11px] font-medium text-stone-400">${reviews.length}건</span>
           </div>
 
-          ${
-            reviews.length > 0
-              ? `
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              ${reviews
-                .map(
-                  (rev) => `
-                <div class="rounded-xl bg-[#FAF9F6] border border-stone-200/80 p-4 flex flex-col justify-between gap-3">
-                  <p class="font-serif-kr text-[13.5px] text-stone-800 leading-relaxed">
-                    “${escapeHtml(rev.quote)}”
-                  </p>
-                  <span class="text-[11px] font-medium text-stone-500">${escapeHtml(rev.source || '독자 리뷰')}</span>
-                </div>
-              `
-                )
-                .join('')}
-            </div>
-          `
-              : ''
-          }
+          <div class="space-y-3">
+            ${reviews
+              .map(
+                (rev) => `
+              <div class="rounded-xl bg-[#F2EFE9]/75 border border-stone-200/80 p-3.5 space-y-2">
+                <p class="font-serif-kr text-xs text-stone-800 leading-[1.75]">
+                  “${escapeHtml(rev.quote)}”
+                </p>
+                <span class="block text-[11px] font-medium text-stone-500">${escapeHtml(rev.source || '독자 리뷰')}</span>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
         </section>
       `;
     }
@@ -1851,8 +1825,9 @@
             </div>
 
             ${
-              isWikiMode
-                ? `
+              !isWikiMode
+                ? renderReaderReviewsSidebarCard(book, bookTheme)
+                : `
               <nav aria-label="차례 및 자료 인덱스" class="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs transition-all duration-300">
                 <div class="flex items-center justify-between gap-2 px-2 mb-3">
                   <p class="text-xs font-bold uppercase tracking-wider text-stone-700">
@@ -1996,7 +1971,7 @@
             ${
               isWikiMode
                 ? `
-              <div class="space-y-8 pt-2">
+              <div class="space-y-9 pt-2">
                 ${book.chapters
                   .map((ch) => {
                     const sectionsHtml = ch.sections
@@ -2006,17 +1981,18 @@
                         if (visibleMaterials.length === 0) return '';
 
                         return `
-                          <div id="sec-${sec.id}" class="scroll-mt-24 space-y-3">
-                            <div class="flex flex-wrap items-center justify-between gap-2 bg-stone-100/80 px-4 py-2.5 rounded-xl border border-stone-200/70">
-                              <div class="flex items-center gap-2">
-                                <h3 class="text-sm font-bold text-stone-900">${escapeHtml(sec.title)}</h3>
-                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${bookTheme.activeBadge}">
+                          <div id="sec-${sec.id}" class="scroll-mt-24 bg-white/80 border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200/80">
+                              <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="w-2 h-2 rounded-full shrink-0 ${bookTheme.dotColor}"></span>
+                                <h3 class="text-sm sm:text-[15px] font-bold text-stone-900 leading-snug">${escapeHtml(sec.title)}</h3>
+                                <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold ${bookTheme.activeBadge}">
                                   자료 ${visibleMaterials.length}건
                                 </span>
                               </div>
-                              <span class="px-2 py-0.5 rounded-md text-xs font-semibold border ${bookTheme.pageTag}">차례 구간 ${escapeHtml(sec.pageRange)}</span>
+                              <span class="shrink-0 px-2.5 py-0.5 rounded-md text-xs font-semibold border ${bookTheme.pageTag}">차례 구간 ${escapeHtml(sec.pageRange)}</span>
                             </div>
-                            <div class="space-y-3">
+                            <div class="space-y-3.5">
                               ${visibleMaterials
                                 .map((mat, matIdx) => renderMaterialItem(mat, book.id, sec.id, matIdx, bookTheme))
                                 .join('')}
@@ -2029,11 +2005,13 @@
                     if (!sectionsHtml.trim()) return '';
 
                     return `
-                      <section class="space-y-6">
-                        <div class="border-b border-stone-200 pb-2">
-                          <h2 class="text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
+                      <section class="space-y-4">
+                        <div class="border-b border-stone-300/80 pb-2">
+                          <h2 class="text-base sm:text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
                         </div>
-                        ${sectionsHtml}
+                        <div class="space-y-5">
+                          ${sectionsHtml}
+                        </div>
                       </section>
                     `;
                   })
@@ -2043,7 +2021,7 @@
                 : ''
             }
 
-            ${renderReviewsAndSocialSection(book, bookTheme)}
+            
           </main>
         </div>
       `;
@@ -2056,7 +2034,7 @@
       const bodyHtml = state.view === 'detail' ? renderDetailView() : renderCatalogView();
 
       root.innerHTML = `
-        <div class="min-h-screen flex flex-col bg-[#FAF9F6] text-stone-900">
+        <div class="min-h-screen flex flex-col bg-[#F2EFE9] text-stone-900">
           <header class="sticky top-0 z-40 bg-white/95 border-b border-stone-200">
             <div class="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
               <div class="flex items-center gap-6 sm:gap-8">
@@ -2102,7 +2080,7 @@
             ${bodyHtml}
           </div>
 
-          <footer class="bg-white border-t border-stone-200 mt-16">
+          <footer class="bg-[#F2EFE9] mt-16">
             <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex items-center justify-between text-xs text-stone-500">
               <div>
                 <span>ⓒ 2026 Horizon Press Inc. 출판사 신고 제2025-000127호</span>
