@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Horizon Press — 독자 자료실</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -44,7 +45,22 @@
     }
 
     .flipbook-spread {
-      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+      transform-style: preserve-3d;
+    }
+    .flipbook-turn-next {
+      animation: flipNextAnim 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .flipbook-turn-prev {
+      animation: flipPrevAnim 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes flipNextAnim {
+      0% { opacity: 0.45; transform: rotateY(-10deg) scale(0.992); }
+      100% { opacity: 1; transform: rotateY(0deg) scale(1); }
+    }
+    @keyframes flipPrevAnim {
+      0% { opacity: 0.45; transform: rotateY(10deg) scale(0.992); }
+      100% { opacity: 1; transform: rotateY(0deg) scale(1); }
     }
   </style>
 </head>
@@ -927,6 +943,9 @@
       activeMaterialKey: null,
       detailTab: 'preview',
       previewSpreadIndex: 0,
+      pdfFlipSpreadIndex: 0,
+      pdfFlipAnimDir: null,
+      pdfFlipCache: {},
       customPdfByBook: {},
       dataSource: 'default'
     };
@@ -969,6 +988,8 @@
       state.view = 'detail';
       state.selectedBookId = book.id;
       state.previewSpreadIndex = 0;
+      state.pdfFlipSpreadIndex = 0;
+      state.pdfFlipAnimDir = null;
       state.detailTab = sectionId ? 'wiki' : 'preview';
 
       const allSections = book.chapters.flatMap((ch) => ch.sections);
@@ -1875,6 +1896,104 @@
       renderApp();
     }
 
+    function getPdfFlipCacheKey(bookId, pdfUrl) {
+      return `${bookId}::${pdfUrl}`;
+    }
+
+    async function renderPdfPagesToFlipbook(bookId, pdfUrl) {
+      const cacheKey = getPdfFlipCacheKey(bookId, pdfUrl);
+      const existing = state.pdfFlipCache[cacheKey];
+      if (existing && (existing.loading || (Array.isArray(existing.pages) && existing.pages.length > 0))) {
+        return;
+      }
+
+      state.pdfFlipCache[cacheKey] = {
+        loading: true,
+        error: '',
+        totalPages: 0,
+        pages: []
+      };
+      renderApp();
+
+      try {
+        const pdfjsLib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+        if (!pdfjsLib) {
+          throw new Error('PDF.js 라이브러리를 불러오지 못했습니다.');
+        }
+        if (pdfjsLib.GlobalWorkerOptions) {
+          pdfjsLib.GlobalWorkerOptions.workerSrc =
+            'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        const loadingTask = pdfjsLib.getDocument({
+          url: pdfUrl,
+          withCredentials: false
+        });
+        const pdfDoc = await loadingTask.promise;
+        const numPages = pdfDoc.numPages || 0;
+        const renderedPages = [];
+
+        for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+          const page = await pdfDoc.getPage(pageNum);
+          const unscaledViewport = page.getViewport({ scale: 1 });
+          const targetWidth = 760;
+          const scale = Math.min(2.0, Math.max(1.0, targetWidth / (unscaledViewport.width || 760)));
+          const viewport = page.getViewport({ scale });
+
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(viewport.width);
+          canvas.height = Math.round(viewport.height);
+          const ctx = canvas.getContext('2d');
+          await page.render({ canvasContext: ctx, viewport }).promise;
+
+          renderedPages.push({
+            pageNum,
+            dataUrl: canvas.toDataURL('image/jpeg', 0.88)
+          });
+        }
+
+        state.pdfFlipCache[cacheKey] = {
+          loading: false,
+          error: '',
+          totalPages: numPages,
+          pages: renderedPages
+        };
+      } catch (err) {
+        state.pdfFlipCache[cacheKey] = {
+          loading: false,
+          error: err && err.message ? err.message : 'PDF 페이지 렌더링에 실패했습니다.',
+          totalPages: 0,
+          pages: []
+        };
+      }
+
+      if (state.view === 'detail' && state.selectedBookId === bookId) {
+        renderApp();
+      }
+    }
+
+    function changePdfFlipSpread(delta, totalSpreads) {
+      const nextIdx = Math.max(0, Math.min(totalSpreads - 1, state.pdfFlipSpreadIndex + delta));
+      if (nextIdx === state.pdfFlipSpreadIndex) return;
+      state.pdfFlipSpreadIndex = nextIdx;
+      state.pdfFlipAnimDir = delta > 0 ? 'next' : 'prev';
+      renderApp();
+      setTimeout(() => {
+        state.pdfFlipAnimDir = null;
+      }, 360);
+    }
+
+    function goToPdfFlipSpread(targetIdx, totalSpreads) {
+      const clamped = Math.max(0, Math.min(totalSpreads - 1, targetIdx));
+      if (clamped === state.pdfFlipSpreadIndex) return;
+      state.pdfFlipAnimDir = clamped > state.pdfFlipSpreadIndex ? 'next' : 'prev';
+      state.pdfFlipSpreadIndex = clamped;
+      renderApp();
+      setTimeout(() => {
+        state.pdfFlipAnimDir = null;
+      }, 360);
+    }
+
     function renderFlipbookSection(book, bookTheme) {
       const isMini = state.detailTab === 'wiki';
       const customPdf = state.customPdfByBook && state.customPdfByBook[book.id];
@@ -1909,33 +2028,182 @@
       }
 
       if (pdfUrl) {
+        const cacheKey = getPdfFlipCacheKey(book.id, pdfUrl);
+        const cached = state.pdfFlipCache[cacheKey];
+
+        if (!cached) {
+          setTimeout(() => renderPdfPagesToFlipbook(book.id, pdfUrl), 0);
+        }
+
+        if (!cached || cached.loading) {
+          return `
+            <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
+                  <h2 class="text-sm font-bold text-stone-900">도서 미리보기 · 플립북</h2>
+                </div>
+                <a
+                  href="${escapeHtml(pdfUrl)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-xs font-medium text-stone-600 hover:text-stone-950 underline underline-offset-4"
+                >
+                  PDF 원본 보기 ↗
+                </a>
+              </div>
+              <div class="min-h-[340px] rounded-2xl border border-stone-200/90 bg-[#F2EFE9] flex flex-col items-center justify-center p-8 text-center space-y-2">
+                <span class="w-2.5 h-2.5 rounded-full ${bookTheme.dotColor} animate-pulse"></span>
+                <p class="text-sm font-semibold text-stone-800">미리보기 PDF 페이지를 플립북으로 펼치는 중입니다...</p>
+                <p class="text-xs text-stone-500">양면 펼침 뷰로 변환하고 있습니다.</p>
+              </div>
+            </section>
+          `;
+        }
+
+        if (cached.error || !Array.isArray(cached.pages) || cached.pages.length === 0) {
+          return `
+            <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+                <div class="flex items-center gap-2">
+                  <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
+                  <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
+                </div>
+                <a
+                  href="${escapeHtml(pdfUrl)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-xs font-semibold ${bookTheme.accentText} underline underline-offset-4"
+                >
+                  PDF 새 창으로 열기 ↗
+                </a>
+              </div>
+              <div class="w-full h-[560px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+                <iframe
+                  src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0"
+                  title="${escapeHtml(book.title)} 미리보기 PDF"
+                  class="w-full h-full border-0"
+                ></iframe>
+              </div>
+            </section>
+          `;
+        }
+
+        const pdfPages = cached.pages;
+        const spreads = [];
+        for (let i = 0; i < pdfPages.length; i += 2) {
+          spreads.push([pdfPages[i], pdfPages[i + 1] || null]);
+        }
+        const totalSpreads = spreads.length;
+        const safeIdx = Math.max(0, Math.min(totalSpreads - 1, state.pdfFlipSpreadIndex));
+        const [leftPdfPage, rightPdfPage] = spreads[safeIdx];
+        const animCls =
+          state.pdfFlipAnimDir === 'next'
+            ? 'flipbook-turn-next'
+            : state.pdfFlipAnimDir === 'prev'
+            ? 'flipbook-turn-prev'
+            : '';
+
         return `
-          <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
+          <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-5">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                 <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">
+                  펼침면 ${safeIdx + 1} / ${totalSpreads} (총 ${pdfPages.length}쪽)
+                </span>
               </div>
               <a
                 href="${escapeHtml(pdfUrl)}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="text-xs font-medium text-stone-600 hover:text-stone-950 underline underline-offset-4"
+                class="text-xs font-medium text-stone-500 hover:text-stone-950 underline underline-offset-4"
               >
-                PDF 새 창으로 열기 ↗
+                PDF 원본 보기 ↗
               </a>
             </div>
 
-            <div class="w-full h-[600px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
-              <iframe
-                src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0"
-                title="${escapeHtml(book.title)} 미리보기 PDF"
-                class="w-full h-full border-0"
-              ></iframe>
+            <div class="flipbook-stage">
+              <div class="flipbook-spread ${animCls} grid grid-cols-1 md:grid-cols-2 rounded-2xl border border-stone-200/90 bg-[#F2EFE9] overflow-hidden shadow-inner">
+                <div
+                  onclick="changePdfFlipSpread(-1, ${totalSpreads})"
+                  class="p-3 sm:p-4 flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-300/70 bg-[#F2EFE9] cursor-pointer group/leftpage select-none"
+                  title="이전 페이지로 넘기기"
+                >
+                  <div class="rounded-xl overflow-hidden bg-white border border-stone-200/80 shadow-2xs aspect-[3/4] flex items-center justify-center">
+                    <img
+                      src="${escapeHtml(leftPdfPage.dataUrl)}"
+                      alt="${escapeHtml(book.title)} ${leftPdfPage.pageNum}쪽"
+                      class="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div class="pt-2.5 px-1 flex items-center justify-between text-[11px] text-stone-500">
+                    <span class="group-hover/leftpage:text-stone-900 transition-colors">← 이전 장</span>
+                    <span class="font-semibold text-stone-700">p.${leftPdfPage.pageNum}</span>
+                  </div>
+                </div>
+
+                <div
+                  onclick="changePdfFlipSpread(1, ${totalSpreads})"
+                  class="p-3 sm:p-4 flex flex-col justify-between bg-white/75 cursor-pointer group/rightpage select-none"
+                  title="다음 페이지로 넘기기"
+                >
+                  ${
+                    rightPdfPage
+                      ? `
+                    <div class="rounded-xl overflow-hidden bg-white border border-stone-200/80 shadow-2xs aspect-[3/4] flex items-center justify-center">
+                      <img
+                        src="${escapeHtml(rightPdfPage.dataUrl)}"
+                        alt="${escapeHtml(book.title)} ${rightPdfPage.pageNum}쪽"
+                        class="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div class="pt-2.5 px-1 flex items-center justify-between text-[11px] text-stone-500">
+                      <span class="font-semibold text-stone-700">p.${rightPdfPage.pageNum}</span>
+                      <span class="group-hover/rightpage:text-stone-900 transition-colors">다음 장 →</span>
+                    </div>
+                  `
+                      : `
+                    <div class="aspect-[3/4] rounded-xl border border-dashed border-stone-300/80 bg-[#F2EFE9]/50 flex flex-col items-center justify-center text-center p-6">
+                      <p class="font-serif-kr text-sm font-bold text-stone-800 mb-1">미리보기 마지막 면</p>
+                      <p class="text-xs text-stone-500">전체 본문은 호라이즌프레스 스토어에서 만나보실 수 있습니다.</p>
+                    </div>
+                  `
+                  }
+                </div>
+              </div>
             </div>
 
-            <div class="pt-2">
-              <p class="text-xs text-stone-500">전체 내용은 호라이즌프레스 공식 스토어에서 만나보실 수 있습니다.</p>
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick="changePdfFlipSpread(-1, ${totalSpreads})"
+                  ${safeIdx === 0 ? 'disabled' : ''}
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                >
+                  ← 이전 장
+                </button>
+                <button
+                  type="button"
+                  onclick="changePdfFlipSpread(1, ${totalSpreads})"
+                  ${safeIdx >= totalSpreads - 1 ? 'disabled' : ''}
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                >
+                  다음 장 →
+                </button>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  onclick="setDetailTab('wiki')"
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                >
+                  위키 자료실 보기 →
+                </button>
+              </div>
             </div>
           </section>
         `;
