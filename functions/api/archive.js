@@ -216,6 +216,10 @@ export async function onRequestGet(context) {
       .map((rec) => {
         const f = rec.fields || {};
         const coverUrl = normalizeAttachmentUrl(f.coverImage);
+        const rawPreviewPdf = f.previewPdfUrl ?? f.preview_pdf_url ?? f.PreviewPdfUrl ?? '';
+        const previewPdfUrl = Array.isArray(rawPreviewPdf)
+          ? normalizeAttachmentUrl(rawPreviewPdf)
+          : String(rawPreviewPdf || '').trim();
         const bookSections = sectionsByBookRecordId.get(rec.id) || [];
 
         const chaptersMap = new Map();
@@ -245,6 +249,7 @@ export async function onRequestGet(context) {
           releaseDate: f.releaseDate || '',
           storeUrl: f.storeUrl || 'https://mkt.shopping.naver.com/link/683e88a5e625370ec15b0f15',
           coverImage: coverUrl,
+          previewPdfUrl,
           coverThemeClass: f.coverThemeClass || 'bg-zinc-950 text-stone-100',
           summary: f.summary || '',
           chapters: Array.from(chaptersMap.values())
