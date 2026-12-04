@@ -134,6 +134,8 @@
         badgeBg: 'bg-zinc-900/15 text-zinc-950 border-zinc-900/10',
         pageTag: 'bg-zinc-900/12 text-zinc-900 border-transparent',
         softTintBtn: 'bg-zinc-900/15 text-zinc-950 hover:bg-zinc-900/22',
+        hoverTintBtn: 'border border-stone-300 text-stone-800 bg-transparent hover:border-zinc-900/25 hover:bg-zinc-900/15 hover:text-zinc-950',
+        highlightDotActive: 'bg-zinc-900',
         dotColor: 'bg-zinc-900',
         quoteBg: 'bg-stone-100/80 border-stone-300/90 border-l-zinc-900',
         quoteMark: 'text-zinc-400',
@@ -150,6 +152,8 @@
         badgeBg: 'bg-[#7C231D]/15 text-[#7C231D] border-[#7C231D]/10',
         pageTag: 'bg-[#7C231D]/12 text-[#7C231D] border-transparent',
         softTintBtn: 'bg-[#7C231D]/15 text-[#7C231D] hover:bg-[#7C231D]/22',
+        hoverTintBtn: 'border border-stone-300 text-stone-800 bg-transparent hover:border-[#7C231D]/25 hover:bg-[#7C231D]/15 hover:text-[#7C231D]',
+        highlightDotActive: 'bg-[#7C231D]',
         dotColor: 'bg-[#7C231D]',
         quoteBg: 'bg-rose-50/55 border-rose-200/80 border-l-[#7C231D]',
         quoteMark: 'text-[#7C231D]/45',
@@ -166,6 +170,8 @@
         badgeBg: 'bg-amber-700/15 text-amber-950 border-amber-700/10',
         pageTag: 'bg-amber-700/12 text-amber-900 border-transparent',
         softTintBtn: 'bg-amber-700/15 text-amber-950 hover:bg-amber-700/22',
+        hoverTintBtn: 'border border-stone-300 text-stone-800 bg-transparent hover:border-amber-700/25 hover:bg-amber-700/15 hover:text-amber-950',
+        highlightDotActive: 'bg-amber-700',
         dotColor: 'bg-amber-600',
         quoteBg: 'bg-amber-50/50 border-amber-200/80 border-l-amber-600',
         quoteMark: 'text-amber-500/60',
@@ -182,6 +188,8 @@
         badgeBg: 'bg-emerald-800/15 text-emerald-950 border-emerald-800/10',
         pageTag: 'bg-emerald-800/12 text-emerald-900 border-transparent',
         softTintBtn: 'bg-emerald-800/15 text-emerald-950 hover:bg-emerald-800/22',
+        hoverTintBtn: 'border border-stone-300 text-stone-800 bg-transparent hover:border-emerald-800/25 hover:bg-emerald-800/15 hover:text-emerald-950',
+        highlightDotActive: 'bg-emerald-800',
         dotColor: 'bg-emerald-800',
         quoteBg: 'bg-emerald-50/55 border-emerald-200/80 border-l-emerald-800',
         quoteMark: 'text-emerald-700/45',
@@ -856,8 +864,36 @@
       }, 0);
     }
 
+    const TRANSLATION_ARCHIVE_ITEMS = [
+      {
+        title: '자본 배분과 장기 복리의 규율에 관한 서한',
+        author: '일반여우(generalfox) 번역 · 아카이브 노트',
+        kind: '주주서한',
+        year: '2026',
+        summary: '단기 시장 변동성에 휘둘리지 않고 자본 수익률과 현금흐름을 기준 삼아 의사결정한 사례를 정리한 번역 글입니다.',
+        url: 'https://www.generalfox.kr'
+      },
+      {
+        title: '현장의 표준과 반복 가능한 실행 시스템',
+        author: '일반여우(generalfox) 번역 · 에세이 발췌',
+        kind: '에세이',
+        year: '2026',
+        summary: '구호보다 사소한 일상 루틴과 기록 습관이 조직과 개인의 누적 성과를 어떻게 바꾸는지 살펴보는 번역 노트입니다.',
+        url: 'https://www.generalfox.kr'
+      },
+      {
+        title: '불확실성을 다루는 태도와 독서의 복리',
+        author: '일반여우(generalfox) 번역 · 사유 아카이브',
+        kind: '에세이',
+        year: '2025',
+        summary: '정답을 맞히기보다 잘못된 가정을 걸러내고 긴 호흡으로 읽고 쓰는 과정을 기록한 번역 아카이브 수록 글입니다.',
+        url: 'https://www.generalfox.kr'
+      }
+    ];
+
     const state = {
       view: 'catalog',
+      aboutFilter: '전체',
       selectedCategory: '전체',
       searchQuery: '',
       isComposing: false,
@@ -868,6 +904,19 @@
       customPdfByBook: {},
       dataSource: 'default'
     };
+
+    function navigateToAbout() {
+      state.view = 'about';
+      state.activeSectionId = null;
+      safeUpdateHash('#about');
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function setAboutFilter(filterName) {
+      state.aboutFilter = filterName;
+      renderApp();
+    }
 
     function safeUpdateHash(newHash) {
       try {
@@ -1343,15 +1392,16 @@
               const bookTheme = resolveBookTheme(book);
               const allSections = book.chapters.flatMap((ch) => ch.sections);
               const totalCount = getTotalMaterialCount(book);
-              const recentUpdates = allSections
+              const allMaterialsNewestFirst = allSections
                 .flatMap((sec) =>
-                  sec.materials.map((mat) => ({
+                  (sec.materials || []).map((mat) => ({
                     sectionId: sec.id,
                     pageLabel: mat.page || sec.pageRange,
                     title: mat.title
                   }))
                 )
-                .slice(0, 3);
+                .reverse();
+              const recentUpdates = allMaterialsNewestFirst.slice(0, 3);
 
               return `
                 <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
@@ -1385,8 +1435,10 @@
                         ${
                           recentUpdates.length > 0
                             ? recentUpdates
-                                .map(
-                                  (item) => `
+                                .map((item, idx) => {
+                                  const isNewest = idx === 0;
+                                  const dotCls = isNewest ? bookTheme.highlightDotActive : 'bg-stone-300';
+                                  return `
                           <li>
                             <button
                               type="button"
@@ -1394,7 +1446,7 @@
                               class="w-full text-left flex items-center justify-between gap-2 group cursor-pointer py-0.5"
                             >
                               <span class="flex items-center gap-2 min-w-0">
-                                <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor}"></span>
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}"></span>
                                 <span class="text-xs font-medium text-stone-800 group-hover:text-stone-950 group-hover:underline truncate">
                                   ${escapeHtml(item.title)}
                                 </span>
@@ -1404,8 +1456,8 @@
                               </span>
                             </button>
                           </li>
-                        `
-                                )
+                        `;
+                                })
                                 .join('')
                             : `<li class="text-xs text-stone-400 py-1">등록된 보충 자료가 준비 중입니다.</li>`
                         }
@@ -1418,7 +1470,7 @@
                       <button
                         type="button"
                         onclick="navigateToBook('${book.id}')"
-                        class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold ${bookTheme.softTintBtn} transition-colors cursor-pointer"
+                        class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold ${bookTheme.hoverTintBtn} transition-colors cursor-pointer"
                       >
                         자세히 보기
                       </button>
@@ -1497,6 +1549,110 @@
 
         <section id="catalog-results-section" class="max-w-6xl mx-auto px-4 sm:px-6 py-10">
           ${renderCatalogGridHtml(filteredBooks)}
+        </section>
+      `;
+    }
+
+    function renderAboutView() {
+      const filters = ['전체', '에세이', '주주서한'];
+      const filteredTranslations =
+        state.aboutFilter === '전체'
+          ? TRANSLATION_ARCHIVE_ITEMS
+          : TRANSLATION_ARCHIVE_ITEMS.filter((item) => item.kind === state.aboutFilter);
+
+      return `
+        <section class="border-b border-stone-200/80 bg-[#F2EFE9]">
+          <div class="max-w-5xl mx-auto px-4 sm:px-6 py-12 sm:py-14">
+            <p class="font-serif-kr text-[clamp(1.1rem,4.5vw,1.875rem)] font-bold tracking-tight text-stone-900">
+              Take heart and look to the horizon!
+            </p>
+            <p class="mt-3 text-sm sm:text-base text-stone-600 leading-relaxed max-w-2xl">
+              호라이즌프레스는 당장 소비되고 잊히기 쉬운 유행보다, 시간이 지나도 기준이 되는 기록과 사고의 결을 차분히 DROP하는 출판 아카이브입니다.
+            </p>
+
+            <div class="mt-9 grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-6 space-y-2.5">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Horizon Press</span>
+                <h2 class="font-serif-kr text-lg font-bold text-stone-900">출판사 소개</h2>
+                <p class="text-sm text-stone-600 leading-relaxed">
+                  현장의 자본 배분과 운영 시스템, 그리고 흔들리지 않는 기준을 다룬 도서를 선별해 출간합니다. 책 한 권으로 끝나지 않도록 위키 자료실에 표와 메모, 발췌와 체크리스트를 함께 남깁니다.
+                </p>
+              </div>
+
+              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-6 space-y-2.5">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">generalfox</span>
+                <h2 class="font-serif-kr text-lg font-bold text-stone-900">만든 사람 소개</h2>
+                <p class="text-sm text-stone-600 leading-relaxed">
+                  generalfox(변영진)가 호라이즌프레스의 기획·번역과 자료실을 만들고 있습니다. 아래 아카이브에는 출간 도서 외에 별도로 번역해 둔 에세이와 주주서한 등 번역물을 함께 모아 두었습니다.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="max-w-5xl mx-auto px-4 sm:px-6 py-11 space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200/90 pb-4">
+            <div>
+              <h2 class="font-serif-kr text-lg sm:text-xl font-bold text-stone-900">번역물 아카이브</h2>
+              <p class="text-xs sm:text-sm text-stone-500 mt-1">
+                호라이즌프레스 출간 도서와 별도로 번역·정리한 글들을 모았습니다.
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              ${filters
+                .map((flt) => {
+                  const active = state.aboutFilter === flt;
+                  return `
+                    <button
+                      type="button"
+                      onclick="setAboutFilter('${escapeHtml(flt)}')"
+                      class="px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-stone-900 text-white'
+                          : 'bg-white text-stone-700 border border-stone-200 hover:border-stone-400'
+                      }"
+                    >
+                      ${escapeHtml(flt)}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <div class="divide-y divide-stone-200/80 bg-white/85 border border-stone-200/90 rounded-2xl px-5 sm:px-6">
+            ${filteredTranslations
+              .map(
+                (item) => `
+              <article class="py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                <div class="space-y-1.5 min-w-0">
+                  <div class="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                    <span class="px-2 py-0.5 rounded bg-stone-900/10 text-stone-900 font-semibold">${escapeHtml(item.kind)}</span>
+                    <span>${escapeHtml(item.year)}</span>
+                    <span>·</span>
+                    <span class="truncate">${escapeHtml(item.author)}</span>
+                  </div>
+                  <h3 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900">
+                    ${escapeHtml(item.title)}
+                  </h3>
+                  <p class="text-sm text-stone-600 leading-relaxed">
+                    ${escapeHtml(item.summary)}
+                  </p>
+                </div>
+                <a
+                  href="${escapeHtml(sanitizeUrl(item.url, MORE_READING_URL))}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="shrink-0 self-start sm:self-center px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                >
+                  원문 아카이브 ↗
+                </a>
+              </article>
+            `
+              )
+              .join('')}
+          </div>
         </section>
       `;
     }
@@ -2028,7 +2184,12 @@
       const root = document.getElementById('app-root');
       if (!root) return;
 
-      const bodyHtml = state.view === 'detail' ? renderDetailView() : renderCatalogView();
+      const bodyHtml =
+        state.view === 'detail'
+          ? renderDetailView()
+          : state.view === 'about'
+          ? renderAboutView()
+          : renderCatalogView();
 
       root.innerHTML = `
         <div class="min-h-screen flex flex-col bg-[#F2EFE9] text-stone-900">
@@ -2043,20 +2204,31 @@
                   ${renderBrandLogo('h-7 sm:h-8 w-auto object-contain transition-transform group-hover:scale-105')}
                 </button>
 
-                <nav aria-label="주요 메뉴" class="flex items-center gap-1 sm:gap-2">
+                <nav aria-label="주요 메뉴" class="flex items-center gap-4 sm:gap-6">
                   <button
                     type="button"
                     onclick="navigateToCatalog()"
-                    class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-stone-950 bg-stone-100 cursor-pointer"
+                    class="inline-flex items-center gap-1.5 py-1 text-xs sm:text-sm transition-colors cursor-pointer ${
+                      state.view !== 'about'
+                        ? 'font-bold text-stone-950'
+                        : 'font-medium text-stone-500 hover:text-stone-950'
+                    }"
                   >
-                    위키 자료실
+                    ${state.view !== 'about' ? '<span class="w-1.5 h-1.5 rounded-full bg-stone-950 shrink-0"></span>' : ''}
+                    <span>DROP</span>
                   </button>
-                  <a
-                    href="${MORE_READING_URL}"
-                    class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-stone-600 hover:text-stone-950 hover:bg-stone-100 transition-colors"
+                  <button
+                    type="button"
+                    onclick="navigateToAbout()"
+                    class="inline-flex items-center gap-1.5 py-1 text-xs sm:text-sm transition-colors cursor-pointer ${
+                      state.view === 'about'
+                        ? 'font-bold text-stone-950'
+                        : 'font-medium text-stone-500 hover:text-stone-950'
+                    }"
                   >
-                    더 읽을거리
-                  </a>
+                    ${state.view === 'about' ? '<span class="w-1.5 h-1.5 rounded-full bg-stone-950 shrink-0"></span>' : ''}
+                    <span>About</span>
+                  </button>
                 </nav>
               </div>
 
@@ -2131,6 +2303,10 @@
 
     function applyRouteFromHash() {
       const hash = window.location.hash || '';
+      if (hash === '#about') {
+        state.view = 'about';
+        return null;
+      }
       const bookMatch = hash.match(/#book\/([^/]+)(?:\/(.+))?/);
 
       if (bookMatch) {
