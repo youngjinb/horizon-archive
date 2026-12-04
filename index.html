@@ -1017,11 +1017,9 @@
       state.pdfFlipAnimDir = null;
       state.detailTab = sectionId ? 'wiki' : 'preview';
 
-      const allSections = book.chapters.flatMap((ch) => ch.sections);
-      const firstSectionWithMaterials = allSections.find((sec) => sec.materials && sec.materials.length > 0);
-      const fallbackSection = allSections[0];
-      state.activeSectionId =
-        sectionId || (firstSectionWithMaterials ? firstSectionWithMaterials.id : fallbackSection ? fallbackSection.id : null);
+      state.activeSectionId = sectionId || null;
+      state.activeChapterId = null;
+      state.activeMaterialKey = null;
 
       const hashTarget = sectionId
         ? `#book/${encodeURIComponent(book.id)}/${encodeURIComponent(sectionId)}`
@@ -1078,17 +1076,10 @@
       renderApp();
     }
 
-    function highlightRightSection(sectionId) {
+    function highlightRightSection(_sectionId) {
       document.querySelectorAll('[id^="sec-"]').forEach((el) => {
-        el.classList.remove('ring-2', 'ring-stone-900', 'ring-offset-2');
+        el.classList.remove('ring-2', 'ring-stone-900', 'ring-stone-800', 'ring-offset-2');
       });
-      const target = document.getElementById(`sec-${sectionId}`);
-      if (target) {
-        target.classList.add('ring-2', 'ring-stone-900', 'ring-offset-2');
-        setTimeout(() => {
-          target.classList.remove('ring-2', 'ring-stone-900', 'ring-offset-2');
-        }, 1600);
-      }
     }
 
     function scrollToSection(sectionId, smooth = true) {
@@ -1155,10 +1146,7 @@
       if (scrollTarget) {
         scrollTarget.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
         if (targetCard) {
-          targetCard.classList.add('ring-2', 'ring-stone-800');
-          setTimeout(() => {
-            targetCard.classList.remove('ring-2', 'ring-stone-800');
-          }, 1400);
+          targetCard.classList.remove('ring-2', 'ring-stone-800', 'ring-stone-900', 'ring-offset-2');
         }
       }
       updateActiveNavHighlight(sectionId);
@@ -1169,7 +1157,7 @@
       const theme = resolveBookTheme(currentBook);
 
       document.querySelectorAll('[data-nav-section]').forEach((btn) => {
-        const isCurrent = btn.getAttribute('data-nav-section') === sectionId;
+        const isCurrent = Boolean(sectionId) && !state.activeMaterialKey && btn.getAttribute('data-nav-section') === sectionId;
         const hasMaterials = btn.getAttribute('data-has-materials') === 'true';
 
         btn.className = 'group/sec w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ' + (
@@ -1949,7 +1937,12 @@
 
         const loadingTask = pdfjsLib.getDocument({
           url: pdfUrl,
-          withCredentials: false
+          withCredentials: false,
+          useSystemFonts: true,
+          disableFontFace: false,
+          cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
+          cMapPacked: true,
+          standardFontDataUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/'
         });
         const pdfDoc = await loadingTask.promise;
         const numPages = pdfDoc.numPages || 0;
@@ -1958,7 +1951,7 @@
         for (let pageNum = 1; pageNum <= numPages; pageNum++) {
           const page = await pdfDoc.getPage(pageNum);
           const unscaledViewport = page.getViewport({ scale: 1 });
-          const targetWidth = 1400;
+          const targetWidth = 1500;
           const scale = Math.min(3.0, Math.max(2.0, targetWidth / (unscaledViewport.width || 760)));
           const viewport = page.getViewport({ scale });
 
@@ -1966,14 +1959,33 @@
           canvas.width = Math.round(viewport.width);
           canvas.height = Math.round(viewport.height);
           const ctx = canvas.getContext('2d');
+          ctx.save();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.restore();
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
-          await page.render({ canvasContext: ctx, viewport }).promise;
+          await page.render({ canvasContext: ctx, viewport, background: 'rgb(255,255,255)' }).promise;
+
+          // Sample pixels to detect if canvas rendered mostly empty/broken glyphs
+          const sample = ctx.getImageData(0, 0, Math.min(200, canvas.width), Math.min(200, canvas.height)).data;
+          let nonWhite = 0;
+          for (let i = 0; i < sample.length; i += 16) {
+            if (sample[i] < 245 || sample[i + 1] < 245 || sample[i + 2] < 245) {
+              nonWhite++;
+            }
+          }
 
           renderedPages.push({
             pageNum,
-            dataUrl: canvas.toDataURL('image/png')
+            dataUrl: canvas.toDataURL('image/png'),
+            isSparse: nonWhite < 15
           });
+        }
+
+        const sparseCount = renderedPages.filter((p) => p.isSparse).length;
+        if (numPages > 0 && sparseCount === numPages) {
+          throw new Error('PDF 글꼴/벡터가 캔버스에서 누락되었습니다.');
         }
 
         state.pdfFlipCache[cacheKey] = {
@@ -2148,21 +2160,21 @@
               </a>
             </div>
 
-            <div class="flipbook-stage px-2 sm:px-3 py-1">
-              <div class="flipbook-spread ${animCls} relative grid grid-cols-1 md:grid-cols-2 rounded-lg border border-stone-300/90 bg-[#F7F5F0] overflow-hidden">
+            <div class="flipbook-stage py-1">
+              <div class="flipbook-spread ${animCls} relative grid grid-cols-1 md:grid-cols-2 rounded-sm bg-[#FAF8F4] overflow-hidden border border-stone-300/80">
                 <div
                   onclick="changePdfFlipSpread(-1, ${totalSpreads})"
-                  class="book-spine-shadow-left book-page-stack-left p-3 sm:p-5 flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-300/80 bg-[#FAF8F4] cursor-pointer group/leftpage select-none"
+                  class="book-spine-shadow-left relative flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-400/50 bg-[#FAF8F4] cursor-pointer group/leftpage select-none"
                   title="이전 페이지로 넘기기"
                 >
-                  <div class="overflow-hidden bg-white border border-stone-200/70 aspect-[3/4] flex items-center justify-center">
+                  <div class="w-full aspect-[3/4] bg-[#FAF8F4] flex items-center justify-center overflow-hidden">
                     <img
                       src="${escapeHtml(leftPdfPage.dataUrl)}"
                       alt="${escapeHtml(book.title)} ${leftPdfPage.pageNum}쪽"
-                      class="w-full h-full object-contain"
+                      class="w-full h-full object-contain mix-blend-multiply"
                     />
                   </div>
-                  <div class="pt-2.5 px-0.5 flex items-center justify-between text-[11px] text-stone-500">
+                  <div class="px-3.5 py-2 flex items-center justify-between text-[11px] text-stone-500 border-t border-stone-200/60">
                     <span class="group-hover/leftpage:text-stone-950 transition-colors">← 이전 장</span>
                     <span class="font-medium text-stone-600">${leftPdfPage.pageNum}</span>
                   </div>
@@ -2170,26 +2182,26 @@
 
                 <div
                   onclick="changePdfFlipSpread(1, ${totalSpreads})"
-                  class="book-spine-shadow-right book-page-stack-right p-3 sm:p-5 flex flex-col justify-between bg-[#FCFBF8] cursor-pointer group/rightpage select-none"
+                  class="book-spine-shadow-right relative flex flex-col justify-between bg-[#FCFBF8] cursor-pointer group/rightpage select-none"
                   title="다음 페이지로 넘기기"
                 >
                   ${
                     rightPdfPage
                       ? `
-                    <div class="overflow-hidden bg-white border border-stone-200/70 aspect-[3/4] flex items-center justify-center">
+                    <div class="w-full aspect-[3/4] bg-[#FCFBF8] flex items-center justify-center overflow-hidden">
                       <img
                         src="${escapeHtml(rightPdfPage.dataUrl)}"
                         alt="${escapeHtml(book.title)} ${rightPdfPage.pageNum}쪽"
-                        class="w-full h-full object-contain"
+                        class="w-full h-full object-contain mix-blend-multiply"
                       />
                     </div>
-                    <div class="pt-2.5 px-0.5 flex items-center justify-between text-[11px] text-stone-500">
+                    <div class="px-3.5 py-2 flex items-center justify-between text-[11px] text-stone-500 border-t border-stone-200/60">
                       <span class="font-medium text-stone-600">${rightPdfPage.pageNum}</span>
                       <span class="group-hover/rightpage:text-stone-950 transition-colors">다음 장 →</span>
                     </div>
                   `
                       : `
-                    <div class="aspect-[3/4] border border-dashed border-stone-300/90 bg-[#F2EFE9]/60 flex flex-col items-center justify-center text-center p-6">
+                    <div class="aspect-[3/4] bg-[#FAF8F4] flex flex-col items-center justify-center text-center p-6">
                       <p class="font-serif-kr text-sm font-bold text-stone-800 mb-1">미리보기 마지막 면</p>
                       <p class="text-xs text-stone-500">전체 본문은 호라이즌프레스 스토어에서 만나보실 수 있습니다.</p>
                     </div>
@@ -2476,9 +2488,10 @@
                   <p class="text-xs font-bold uppercase tracking-wider text-stone-700">
                     차례 및 자료 인덱스
                   </p>
-                  <span class="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500">
+                  <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-stone-500 shrink-0">
                     <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
-                    자료 보충
+                    <span>자료 보충</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${bookTheme.badgeBg} border">${getTotalMaterialCount(book)}건</span>
                   </span>
                 </div>
 
@@ -2486,12 +2499,13 @@
                   ${book.chapters
                     .map(
                       (ch, chIdx) => {
-                        const chapMatCount = (ch.sections || []).reduce(
-                          (acc, s) => acc + (Array.isArray(s.materials) ? s.materials.length : 0),
-                          0
-                        );
+                        const isBodyChapter = String(ch.chapterTitle || '').trim() === '본문 차례';
                         return `
                     <div class="space-y-1.5">
+                      ${
+                        isBodyChapter
+                          ? ''
+                          : `
                       <button
                         type="button"
                         data-nav-chapter="chap-${chIdx}"
@@ -2509,16 +2523,13 @@
                           ></span>
                           <span class="truncate">${escapeHtml(ch.chapterTitle)}</span>
                         </span>
-                        ${
-                          chapMatCount > 0
-                            ? `<span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold ${bookTheme.badgeBg} border">${chapMatCount}건</span>`
-                            : ''
-                        }
                       </button>
+                      `
+                      }
                       <ul class="space-y-1.5">
                         ${ch.sections
                           .map((sec) => {
-                            const active = state.activeSectionId === sec.id;
+                            const active = state.activeSectionId === sec.id && !state.activeMaterialKey;
                             const materials = Array.isArray(sec.materials) ? sec.materials : [];
                             const matCount = materials.length;
                             const hasMaterials = matCount > 0;
@@ -2849,8 +2860,8 @@
         if (foundBook) {
           state.view = 'detail';
           state.selectedBookId = foundBook.id;
+          state.activeSectionId = targetSectionId || null;
           if (targetSectionId) {
-            state.activeSectionId = targetSectionId;
             state.detailTab = 'wiki';
           }
           return targetSectionId;
