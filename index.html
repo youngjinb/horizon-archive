@@ -866,27 +866,43 @@
 
     const TRANSLATION_ARCHIVE_ITEMS = [
       {
+        id: 'gf-letter-1',
         title: '자본 배분과 장기 복리의 규율에 관한 서한',
-        author: '일반여우(generalfox) 번역 · 아카이브 노트',
+        author: '일반여우(generalfox) 번역 · 주주서한 아카이브',
         kind: '주주서한',
         year: '2026',
         summary: '단기 시장 변동성에 휘둘리지 않고 자본 수익률과 현금흐름을 기준 삼아 의사결정한 사례를 정리한 번역 글입니다.',
+        excerpt: '훌륭한 자본 배분은 거창한 예언보다 냉정한 우선순위에서 출발합니다. 추가 자본이 들어갈 때마다 기대 수익이 자본비용을 확실히 웃도는지, 그리고 기존 사업의 해자를 넓히는지 묻습니다. 단기 분기 실적의 소음을 줄일수록 장기 복리의 구조가 선명해집니다.',
         url: 'https://www.generalfox.kr'
       },
       {
+        id: 'gf-essay-2',
         title: '현장의 표준과 반복 가능한 실행 시스템',
-        author: '일반여우(generalfox) 번역 · 에세이 발췌',
+        author: '일반여우(generalfox) 번역 · 에세이 아카이브',
         kind: '에세이',
         year: '2026',
         summary: '구호보다 사소한 일상 루틴과 기록 습관이 조직과 개인의 누적 성과를 어떻게 바꾸는지 살펴보는 번역 노트입니다.',
+        excerpt: '대부분의 실패는 거대한 전략 부재보다 매일 반복되는 작은 기준의 흐트러짐에서 옵니다. 현장에서 어떤 문제를 발견했는지, 어떤 지표가 흔들렸는지를 같은 언어로 남기고 고치는 습관이 쌓일 때 비로소 시스템이 작동합니다.',
         url: 'https://www.generalfox.kr'
       },
       {
+        id: 'gf-essay-3',
         title: '불확실성을 다루는 태도와 독서의 복리',
-        author: '일반여우(generalfox) 번역 · 사유 아카이브',
+        author: '일반여우(generalfox) 번역 · 사유 에세이',
         kind: '에세이',
         year: '2025',
         summary: '정답을 맞히기보다 잘못된 가정을 걸러내고 긴 호흡으로 읽고 쓰는 과정을 기록한 번역 아카이브 수록 글입니다.',
+        excerpt: '완벽한 예측을 목표로 삼으면 늘 늦거나 흔들립니다. 대신 틀렸을 때 치명적이지 않도록 방어선을 두고, 시간의 시험을 견딘 기록을 차분히 다시 읽는 편이 훨씬 믿음직스럽습니다. 번역은 원문의 호흡을 놓치지 않으면서 우리말의 자리로 옮기는 고요한 훈련입니다.',
+        url: 'https://www.generalfox.kr'
+      },
+      {
+        id: 'gf-letter-4',
+        title: '사이클을 건너는 대차대조표와 운영 규율',
+        author: '일반여우(generalfox) 번역 · 주주서한 아카이브',
+        kind: '주주서한',
+        year: '2025',
+        summary: '호황기의 낙관을 경계하고 불황기에도 선택지를 잃지 않기 위해 유지해야 할 재무적·운영적 원칙을 담은 번역 기록입니다.',
+        excerpt: '경기가 좋을 때 세운 기준은 경기가 나빠질 때 비로소 시험대에 오릅니다. 부채의 만기와 현금 창출력을 보수적으로 관리해 둔 조직만이 남들이 움츠러들 때 필요한 투자를 이어갈 수 있습니다.',
         url: 'https://www.generalfox.kr'
       }
     ];
@@ -898,7 +914,9 @@
       searchQuery: '',
       isComposing: false,
       selectedBookId: archiveBooks[0] ? archiveBooks[0].id : null,
+      activeChapterId: null,
       activeSectionId: null,
+      activeMaterialKey: null,
       detailTab: 'preview',
       previewSpreadIndex: 0,
       customPdfByBook: {},
@@ -929,6 +947,8 @@
     function navigateToCatalog() {
       state.view = 'catalog';
       state.activeSectionId = null;
+      state.activeChapterId = null;
+      state.activeMaterialKey = null;
       safeUpdateHash('#catalog');
       renderApp();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1021,6 +1041,10 @@
       if (state.detailTab !== 'wiki') {
         state.detailTab = 'wiki';
         state.activeSectionId = sectionId;
+      const secBtn = document.querySelector(`[data-nav-section="${sectionId}"]`);
+      const parentChapBtn = secBtn ? secBtn.closest('div')?.querySelector('[data-nav-chapter]') : null;
+      if (parentChapBtn) state.activeChapterId = parentChapBtn.getAttribute('data-nav-chapter');
+      syncChapterActiveIndicators();
         renderApp();
         setTimeout(() => {
           const el = document.getElementById(`sec-${sectionId}`);
@@ -1038,8 +1062,24 @@
       highlightRightSection(sectionId);
     }
 
+    function syncMaterialActiveDots() {
+      document.querySelectorAll('[data-nav-material]').forEach((btn) => {
+        const key = btn.getAttribute('data-nav-material');
+        const dot = btn.querySelector('[data-material-dot]');
+        const isAct = Boolean(state.activeMaterialKey) && state.activeMaterialKey === key;
+        if (dot) {
+          dot.classList.toggle('opacity-100', isAct);
+          dot.classList.toggle('opacity-0', !isAct);
+        }
+        btn.classList.toggle('font-semibold', isAct);
+        btn.classList.toggle('text-stone-950', isAct);
+      });
+    }
+
     function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       state.activeSectionId = sectionId;
+      state.activeMaterialKey = `${sectionId}-${matIdx}`;
+      syncMaterialActiveDots();
       if (state.detailTab !== 'wiki') {
         state.detailTab = 'wiki';
         renderApp();
@@ -1086,6 +1126,80 @@
           );
         }
       });
+    }
+
+    function syncChapterActiveIndicators() {
+      document.querySelectorAll('[data-nav-chapter]').forEach((btn) => {
+        const chId = btn.getAttribute('data-nav-chapter');
+        const dot = btn.querySelector('[data-chapter-dot]');
+        const isActive = Boolean(state.activeChapterId) && state.activeChapterId === chId;
+        if (dot) {
+          dot.classList.toggle('opacity-100', isActive);
+          dot.classList.toggle('opacity-0', !isActive);
+        }
+        btn.classList.toggle('bg-stone-200/80', isActive);
+        btn.classList.toggle('border', isActive);
+        btn.classList.toggle('border-stone-900', isActive);
+        btn.classList.toggle('shadow-2xs', isActive);
+        btn.classList.toggle('text-stone-950', isActive);
+        btn.classList.toggle('bg-transparent', !isActive);
+        btn.classList.toggle('border-transparent', !isActive);
+      });
+
+      document.querySelectorAll('[id^="chap-"]').forEach((el) => {
+        const isActiveChap = Boolean(state.activeChapterId) && el.id === state.activeChapterId;
+        el.classList.toggle('border-2', isActiveChap);
+        el.classList.toggle('border-stone-950', isActiveChap);
+        el.classList.toggle('bg-white/40', isActiveChap);
+        el.classList.toggle('border', !isActiveChap);
+        el.classList.toggle('border-transparent', !isActiveChap);
+      });
+    }
+
+    function scrollToChapter(chIdx) {
+      const targetId = `chap-${chIdx}`;
+      state.activeChapterId = targetId;
+      state.activeSectionId = null;
+      state.activeMaterialKey = null;
+      syncMaterialActiveDots();
+
+      if (state.detailTab !== 'wiki') {
+        state.detailTab = 'wiki';
+        renderApp();
+        setTimeout(() => {
+          syncChapterActiveIndicators();
+          updateActiveNavHighlight(null);
+          const el = document.getElementById(targetId);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+        return;
+      }
+
+      syncChapterActiveIndicators();
+      updateActiveNavHighlight(null);
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function selectChapterFromRight(chIdx, shouldScroll = false) {
+      const targetId = `chap-${chIdx}`;
+      state.activeChapterId = targetId;
+      state.activeSectionId = null;
+      syncChapterActiveIndicators();
+      updateActiveNavHighlight(null);
+      if (shouldScroll) {
+        const el = document.getElementById(targetId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function selectSectionFromRight(chIdx, sectionId) {
+      state.activeChapterId = `chap-${chIdx}`;
+      state.activeSectionId = sectionId;
+      syncChapterActiveIndicators();
+      updateActiveNavHighlight(sectionId);
     }
 
     function handleTocClick(sectionId, hasMaterials) {
@@ -1178,19 +1292,6 @@
             showDetailBtn || safeExtUrl
               ? `
             <div class="flex flex-wrap items-center gap-2.5">
-              ${
-                showDetailBtn
-                  ? `
-                <button
-                  type="button"
-                  onclick="openMaterialModal('${encodedPayload}')"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold ${bookTheme.primaryBtn} transition-colors cursor-pointer"
-                >
-                  자세히 보기
-                </button>
-              `
-                  : ''
-              }
 
               ${
                 safeExtUrl
@@ -1554,6 +1655,73 @@
       `;
     }
 
+    function openGeneralfoxReader(itemId) {
+      const item = TRANSLATION_ARCHIVE_ITEMS.find((x) => x.id === itemId);
+      if (!item) return;
+
+      const existing = document.getElementById('generalfox-reader-modal');
+      if (existing) existing.remove();
+
+      const modal = document.createElement('div');
+      modal.id = 'generalfox-reader-modal';
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]';
+      modal.onclick = (e) => {
+        if (e.target === modal) modal.remove();
+      };
+
+      const safeUrl = sanitizeUrl(item.url, MORE_READING_URL);
+
+      modal.innerHTML = `
+        <div class="bg-[#F2EFE9] rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 sm:p-8 shadow-2xl border border-stone-300 text-stone-900">
+          <div class="flex items-start justify-between gap-4 pb-4 border-b border-stone-200/90">
+            <div>
+              <div class="flex items-center gap-2 text-xs text-stone-500 mb-2">
+                <span class="px-2 py-0.5 rounded bg-stone-900 text-white font-semibold">${escapeHtml(item.kind)}</span>
+                <span>${escapeHtml(item.year)}</span>
+                <span>·</span>
+                <span>${escapeHtml(item.author)}</span>
+              </div>
+              <h3 class="font-serif-kr text-xl font-bold text-stone-900 leading-snug">${escapeHtml(item.title)}</h3>
+            </div>
+            <button
+              type="button"
+              onclick="document.getElementById('generalfox-reader-modal')?.remove()"
+              class="px-2.5 py-1 rounded-lg text-sm text-stone-500 hover:bg-stone-200/70 hover:text-stone-900 cursor-pointer"
+              aria-label="닫기"
+            >
+              ✕
+            </button>
+          </div>
+
+          <p class="mt-4 text-sm text-stone-600 leading-relaxed">${escapeHtml(item.summary)}</p>
+
+          <div class="mt-5 p-5 rounded-xl bg-white/90 border border-stone-200/90">
+            <p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] whitespace-pre-line">${escapeHtml(item.excerpt)}</p>
+          </div>
+
+          <div class="mt-6 pt-4 border-t border-stone-200/90 flex flex-wrap items-center justify-between gap-3">
+            <a
+              href="${escapeHtml(safeUrl)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-xs font-medium text-stone-500 hover:text-stone-900 underline underline-offset-4"
+            >
+              generalfox.kr 새 창에서 열기 ↗
+            </a>
+            <button
+              type="button"
+              onclick="document.getElementById('generalfox-reader-modal')?.remove()"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+            >
+              닫기
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(modal);
+    }
+
     function renderAboutView() {
       const filters = ['전체', '에세이', '주주서한'];
       const filteredTranslations =
@@ -1563,17 +1731,18 @@
 
       return `
         <section class="border-b border-stone-200/80 bg-[#F2EFE9]">
-          <div class="max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
-            <span class="text-xs font-bold uppercase tracking-widest text-stone-400">About Horizon Press & generalfox</span>
-            <h1 class="font-serif-kr text-2xl sm:text-3xl font-bold text-stone-900 mt-2">
-              출판사와 만든 사람 소개
-            </h1>
-            <p class="mt-3 text-sm sm:text-base text-stone-600 leading-relaxed max-w-2xl">
-              호라이즌프레스는 당장 소비되고 잊히기 쉬운 유행보다, 시간이 지나도 기준이 되는 기록과 사고의 결을 차분히 DROP하는 출판 아카이브입니다.
-            </p>
+          <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
+            <div>
+              <p class="font-serif-kr text-[clamp(1.08rem,5.1vw,1.875rem)] font-bold tracking-tight text-stone-900 whitespace-nowrap">
+                Take heart and look to the horizon!
+              </p>
+              <p class="mt-2.5 text-sm sm:text-base text-stone-600 leading-relaxed max-w-2xl">
+                호라이즌프레스는 당장 소비되고 잊히기 쉬운 유행보다, 시간이 지나도 기준이 되는 기록과 사고의 결을 차분히 DROP하는 출판 아카이브입니다.
+              </p>
+            </div>
 
-            <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-6 space-y-2.5">
+            <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-7">
+              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-2.5">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Horizon Press</span>
                 <h2 class="font-serif-kr text-lg font-bold text-stone-900">출판사 소개</h2>
                 <p class="text-sm text-stone-600 leading-relaxed">
@@ -1581,7 +1750,7 @@
                 </p>
               </div>
 
-              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-6 space-y-2.5">
+              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-2.5">
                 <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">generalfox</span>
                 <h2 class="font-serif-kr text-lg font-bold text-stone-900">만든 사람 소개</h2>
                 <p class="text-sm text-stone-600 leading-relaxed">
@@ -1592,12 +1761,12 @@
           </div>
         </section>
 
-        <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+        <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
           <div class="flex flex-wrap items-center justify-between gap-4 border-b border-stone-200/90 pb-4">
             <div>
-              <h2 class="font-serif-kr text-lg sm:text-xl font-bold text-stone-900">별도 번역 에세이 · 주주서한 아카이브</h2>
+              <h2 class="font-serif-kr text-lg sm:text-xl font-bold text-stone-900">Archive by generalfox</h2>
               <p class="text-xs sm:text-sm text-stone-500 mt-1">
-                호라이즌프레스 출간 도서와 별도로 번역·정리한 글 모음입니다.
+                호라이즌프레스 출간 도서와 별도로 번역·정리한 에세이와 주주서한 아카이브입니다.
               </p>
             </div>
 
@@ -1623,33 +1792,34 @@
             </div>
           </div>
 
-          <div class="space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-7">
             ${filteredTranslations
               .map(
                 (item) => `
-              <article class="bg-white/90 border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div class="space-y-1.5">
-                  <div class="flex items-center gap-2 text-xs text-stone-500">
+              <article class="bg-white/90 border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
                     <span class="px-2 py-0.5 rounded bg-stone-900/10 text-stone-900 font-semibold">${escapeHtml(item.kind)}</span>
                     <span>${escapeHtml(item.year)}</span>
-                    <span>·</span>
-                    <span>${escapeHtml(item.author)}</span>
                   </div>
-                  <h3 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900">
+                  <h3 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 leading-snug">
                     ${escapeHtml(item.title)}
                   </h3>
-                  <p class="text-sm text-stone-600 leading-relaxed">
+                  <p class="text-xs text-stone-500">${escapeHtml(item.author)}</p>
+                  <p class="text-sm text-stone-600 leading-relaxed pt-1">
                     ${escapeHtml(item.summary)}
                   </p>
                 </div>
-                <a
-                  href="${escapeHtml(sanitizeUrl(item.url, MORE_READING_URL))}"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="shrink-0 self-start sm:self-center px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
-                >
-                  원문 아카이브 ↗
-                </a>
+
+                <div class="pt-3 border-t border-stone-100 flex items-center justify-end">
+                  <button
+                    type="button"
+                    onclick="openGeneralfoxReader('${escapeHtml(item.id)}')"
+                    class="py-2 px-3.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors cursor-pointer"
+                  >
+                    글 읽기 →
+                  </button>
+                </div>
               </article>
             `
               )
@@ -1698,7 +1868,8 @@
 
     function renderFlipbookSection(book, bookTheme) {
       const isMini = state.detailTab === 'wiki';
-      const rawPdf = book.previewPdfUrl || book.previewPdf || book.pdfPreview || '';
+      const customPdf = state.customPdfByBook && state.customPdfByBook[book.id];
+      const rawPdf = (customPdf && customPdf.url) || book.previewPdfUrl || book.previewPdf || book.pdfPreview || '';
       const pdfUrl = sanitizeUrl(extractPdfAttachmentUrl(rawPdf), '');
 
       if (isMini) {
@@ -1735,11 +1906,23 @@
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                 <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
+                
               </div>
+
             </div>
 
-            <div class="w-full h-[540px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
-              <iframe src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0" title="${escapeHtml(book.title)} 미리보기 PDF" class="w-full h-full border-0"></iframe>
+            <div class="w-full h-[580px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+              <object
+                data="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0"
+                type="application/pdf"
+                class="w-full h-full border-0"
+              >
+                <iframe
+                  src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0"
+                  title="${escapeHtml(book.title)} 미리보기 PDF"
+                  class="w-full h-full border-0"
+                ></iframe>
+              </object>
             </div>
 
             <div class="pt-2">
@@ -1775,6 +1958,7 @@
               <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
               <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">펼침면 ${safeSpreadIdx + 1} / ${totalSpreads}</span>
             </div>
+
           </div>
 
           <div class="flipbook-stage">
@@ -2006,19 +2190,21 @@
                         type="button"
                         data-nav-chapter="chap-${chIdx}"
                         onclick="scrollToChapter(${chIdx})"
-                        class="group/chap w-full text-left text-xs font-bold px-2 py-1 rounded-md mb-1.5 cursor-pointer flex items-center gap-1.5 transition-colors ${
+                        class="group/chap w-full text-left text-xs font-bold px-3 py-2.5 rounded-xl mb-1.5 cursor-pointer flex items-center justify-between gap-2 transition-all ${
                           state.activeChapterId === `chap-${chIdx}`
-                            ? 'text-stone-950 underline'
-                            : 'text-stone-800 hover:text-stone-950 hover:underline'
+                            ? 'bg-stone-200/80 border border-stone-900 text-stone-950 shadow-2xs'
+                            : 'bg-transparent border border-transparent text-stone-800 hover:bg-stone-100/80'
                         }"
                       >
-                        <span
-                          data-chapter-dot
-                          class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} transition-opacity ${
-                            state.activeChapterId === `chap-${chIdx}` ? 'opacity-100' : 'opacity-0 group-hover/chap:opacity-100'
-                          }"
-                        ></span>
-                        <span class="truncate">${escapeHtml(ch.chapterTitle)}</span>
+                        <span class="flex items-center gap-2 min-w-0">
+                          <span
+                            data-chapter-dot
+                            class="w-2 h-2 rounded-full shrink-0 ${bookTheme.dotColor} transition-opacity ${
+                              state.activeChapterId === `chap-${chIdx}` ? 'opacity-100' : 'opacity-0 group-hover/chap:opacity-100'
+                            }"
+                          ></span>
+                          <span class="truncate">${escapeHtml(ch.chapterTitle)}</span>
+                        </span>
                       </button>
                       <ul class="space-y-1.5">
                         ${ch.sections
@@ -2075,12 +2261,24 @@
                                     <li>
                                       <button
                                         type="button"
+                                        data-nav-material="${sec.id}-${mIdx}"
                                         onclick="scrollToMaterialCard('${sec.id}', ${mIdx}, true)"
-                                        class="w-full text-left flex items-center justify-between gap-1.5 py-1 px-1.5 rounded-md text-[11px] text-stone-600 hover:text-stone-950 hover:bg-stone-100/90 transition-colors cursor-pointer group"
+                                        class="group/mat w-full text-left flex items-center justify-between gap-1.5 py-1 px-1.5 rounded-md text-[11px] transition-colors cursor-pointer ${
+                                          state.activeMaterialKey === `${sec.id}-${mIdx}`
+                                            ? 'text-stone-950 font-semibold bg-stone-100/90'
+                                            : 'text-stone-600 hover:text-stone-950 hover:bg-stone-100/90'
+                                        }"
                                       >
                                         <span class="flex items-center gap-1.5 min-w-0">
-                                          <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover:opacity-100 transition-opacity"></span>
-                                          <span class="truncate group-hover:underline">${escapeHtml(mat.title)}</span>
+                                          <span
+                                            data-material-dot
+                                            class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} transition-opacity ${
+                                              state.activeMaterialKey === `${sec.id}-${mIdx}`
+                                                ? 'opacity-100'
+                                                : 'opacity-0 group-hover/mat:opacity-100'
+                                            }"
+                                          ></span>
+                                          <span class="truncate group-hover/mat:underline">${escapeHtml(mat.title)}</span>
                                         </span>
                                         ${
                                           mat.page
@@ -2153,7 +2351,7 @@
                         if (visibleMaterials.length === 0) return '';
 
                         return `
-                          <div id="sec-${sec.id}" class="group/rightsec scroll-mt-24 bg-white/80 border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+                          <div id="sec-${sec.id}" onclick="event.stopPropagation(); selectSectionFromRight(${chIdx}, '${sec.id}')" class="group/rightsec scroll-mt-24 bg-white/80 border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 cursor-pointer">
                             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200/80">
                               <div class="flex items-center gap-2 min-w-0">
                                 <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} ${
@@ -2178,9 +2376,14 @@
 
                     if (!sectionsHtml.trim()) return '';
 
+                    const isChapActive = state.activeChapterId === `chap-${chIdx}`;
                     return `
-                      <section id="chap-${chIdx}" class="scroll-mt-24 space-y-4 rounded-2xl transition-all duration-200">
-                        <div class="border-b border-stone-300/80 pb-2">
+                      <section id="chap-${chIdx}" class="scroll-mt-24 space-y-4 rounded-2xl p-4 sm:p-5 transition-all duration-200 ${
+                        isChapActive
+                          ? 'border-2 border-stone-950 bg-white/40'
+                          : 'border border-transparent'
+                      }">
+                        <div onclick="selectChapterFromRight(${chIdx}, false)" class="border-b border-stone-300/80 pb-2 cursor-pointer">
                           <h2 class="text-base sm:text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
                         </div>
                         <div class="space-y-5">
@@ -2215,37 +2418,42 @@
           <header id="site-header" class="sticky top-0 z-40 bg-[#F2EFE9] border-b border-transparent transition-colors duration-200">
             <div class="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
               <div class="flex items-center gap-6 sm:gap-8">
-                <button
-                  type="button"
-                  onclick="navigateToCatalog()"
-                  class="flex items-center text-left cursor-pointer group"
+                <a
+                  href="#catalog"
+                  onclick="event.preventDefault(); navigateToCatalog();"
+                  aria-label="Horizon Press 메인 페이지로 이동"
+                  class="flex items-center text-left cursor-pointer group shrink-0"
                 >
                   ${renderBrandLogo('h-7 sm:h-8 w-auto object-contain transition-transform group-hover:scale-105')}
-                </button>
+                </a>
 
-                <nav aria-label="주요 메뉴" class="flex items-center gap-4 sm:gap-6">
+                <nav aria-label="주요 메뉴" class="flex items-center gap-5 sm:gap-6">
                   <button
                     type="button"
                     onclick="navigateToCatalog()"
-                    class="inline-flex items-center gap-1.5 py-1 text-xs sm:text-sm transition-colors cursor-pointer ${
+                    class="inline-flex items-center gap-1.5 py-1 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                       state.view !== 'about'
-                        ? 'font-bold text-stone-950'
-                        : 'font-medium text-stone-500 hover:text-stone-950'
+                        ? 'text-stone-950'
+                        : 'text-stone-500 hover:text-stone-950'
                     }"
                   >
-                    ${state.view !== 'about' ? '<span class="w-1.5 h-1.5 rounded-full bg-stone-950 shrink-0"></span>' : ''}
+                    <span class="w-1.5 h-1.5 rounded-full bg-stone-950 shrink-0 transition-opacity ${
+                      state.view !== 'about' ? 'opacity-100' : 'opacity-0'
+                    }"></span>
                     <span>DROP</span>
                   </button>
                   <button
                     type="button"
                     onclick="navigateToAbout()"
-                    class="inline-flex items-center gap-1.5 py-1 text-xs sm:text-sm transition-colors cursor-pointer ${
+                    class="inline-flex items-center gap-1.5 py-1 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                       state.view === 'about'
-                        ? 'font-bold text-stone-950'
-                        : 'font-medium text-stone-500 hover:text-stone-950'
+                        ? 'text-stone-950'
+                        : 'text-stone-500 hover:text-stone-950'
                     }"
                   >
-                    ${state.view === 'about' ? '<span class="w-1.5 h-1.5 rounded-full bg-stone-950 shrink-0"></span>' : ''}
+                    <span class="w-1.5 h-1.5 rounded-full bg-stone-950 shrink-0 transition-opacity ${
+                      state.view === 'about' ? 'opacity-100' : 'opacity-0'
+                    }"></span>
                     <span>About</span>
                   </button>
                 </nav>
@@ -2380,6 +2588,30 @@
         }
       }
     }
+
+    let wikiScrollSyncBound = false;
+    function bindWikiScrollSync() {
+      if (wikiScrollSyncBound) return;
+      wikiScrollSyncBound = true;
+      window.addEventListener('scroll', () => {
+        if (state.view !== 'detail' || state.detailTab !== 'wiki') return;
+        const chEls = Array.from(document.querySelectorAll('[id^="chap-"]'));
+        if (chEls.length === 0) return;
+        const threshold = 180;
+        let currentChap = null;
+        for (const el of chEls) {
+          const rect = el.getBoundingClientRect();
+          if (rect.top <= threshold && rect.bottom > threshold * 0.4) {
+            currentChap = el.id;
+          }
+        }
+        if (currentChap && state.activeChapterId !== currentChap) {
+          state.activeChapterId = currentChap;
+          syncChapterActiveIndicators();
+        }
+      }, { passive: true });
+    }
+    bindWikiScrollSync();
 
     function syncHeaderScrollStyle() {
       const headerEl = document.getElementById('site-header');
