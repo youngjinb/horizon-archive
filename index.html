@@ -1035,13 +1035,17 @@
 
     function highlightRightSection(sectionId) {
       document.querySelectorAll('[id^="sec-"]').forEach((el) => {
-        const isTarget = el.id === `sec-${sectionId}`;
-        el.classList.toggle('border-2', isTarget);
-        el.classList.toggle('border-stone-950', isTarget);
-        el.classList.toggle('ring-2', false);
-        el.classList.toggle('ring-stone-900', false);
-        el.classList.toggle('ring-offset-2', false);
+        el.classList.remove('border-2', 'border-stone-950', 'ring-2', 'ring-stone-900', 'ring-offset-2');
       });
+      const target = document.getElementById(`sec-${sectionId}`);
+      if (target) {
+        target.classList.remove('border-stone-200/90');
+        target.classList.add('border-2', 'border-stone-950');
+        setTimeout(() => {
+          target.classList.remove('border-2', 'border-stone-950');
+          target.classList.add('border-stone-200/90');
+        }, 1800);
+      }
     }
 
     function scrollToSection(sectionId, smooth = true) {
@@ -1809,10 +1813,28 @@
                 <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                 <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
               </div>
+              <a
+                href="${escapeHtml(pdfUrl)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-xs font-medium text-stone-600 hover:text-stone-950 underline underline-offset-4"
+              >
+                새 창에서 PDF 열기 ↗
+              </a>
             </div>
 
-            <div class="w-full h-[540px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
-              <iframe src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0" title="${escapeHtml(book.title)} 미리보기 PDF" class="w-full h-full border-0"></iframe>
+            <div class="w-full h-[600px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+              <object
+                data="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0"
+                type="application/pdf"
+                class="w-full h-full border-0"
+              >
+                <iframe
+                  src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0"
+                  title="${escapeHtml(book.title)} 미리보기 PDF"
+                  class="w-full h-full border-0"
+                ></iframe>
+              </object>
             </div>
 
             <div class="pt-2">
@@ -2226,11 +2248,7 @@
                         if (visibleMaterials.length === 0) return '';
 
                         return `
-                          <div id="sec-${sec.id}" class="group/rightsec scroll-mt-24 bg-white/80 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 ${
-                            state.activeSectionId === sec.id
-                              ? 'border-2 border-stone-950'
-                              : 'border border-stone-200/90'
-                          }">
+                          <div id="sec-${sec.id}" class="group/rightsec scroll-mt-24 bg-white/80 border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
                             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200/80">
                               <div class="flex items-center gap-2 min-w-0">
                                 <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} ${
