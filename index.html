@@ -91,11 +91,19 @@
         const first = rawPdf[0];
         if (typeof first === 'string') return first.trim();
         if (first && typeof first === 'object') {
-          return String(first.url || '').trim();
+          return String(
+            first.url ||
+              (first.thumbnails && first.thumbnails.large && first.thumbnails.large.url) ||
+              ''
+          ).trim();
         }
       }
       if (typeof rawPdf === 'object') {
-        return String(rawPdf.url || '').trim();
+        return String(
+          rawPdf.url ||
+            (rawPdf.thumbnails && rawPdf.thumbnails.large && rawPdf.thumbnails.large.url) ||
+            ''
+        ).trim();
       }
       return '';
     }
@@ -1907,23 +1915,23 @@
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                 <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
-                
               </div>
-
+              <a
+                href="${escapeHtml(pdfUrl)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-xs font-medium text-stone-600 hover:text-stone-950 underline underline-offset-4"
+              >
+                PDF 새 창으로 열기 ↗
+              </a>
             </div>
 
-            <div class="w-full h-[580px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
-              <object
-                data="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0"
-                type="application/pdf"
+            <div class="w-full h-[600px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+              <iframe
+                src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0"
+                title="${escapeHtml(book.title)} 미리보기 PDF"
                 class="w-full h-full border-0"
-              >
-                <iframe
-                  src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0"
-                  title="${escapeHtml(book.title)} 미리보기 PDF"
-                  class="w-full h-full border-0"
-                ></iframe>
-              </object>
+              ></iframe>
             </div>
 
             <div class="pt-2">
@@ -2172,26 +2180,21 @@
                 ? renderReaderReviewsSidebarCard(book, bookTheme)
                 : `
               <nav aria-label="차례 및 자료 인덱스" class="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs transition-all duration-300">
-                <div class="flex items-center justify-between gap-2 px-2 mb-3">
-                  <p class="text-xs font-bold uppercase tracking-wider text-stone-700">
-                    차례 및 자료 인덱스
-                  </p>
-                  <span class="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500">
-                    <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
-                    자료 보충
-                  </span>
-                </div>
-
                 <div class="space-y-3">
                   ${book.chapters
                     .map(
-                      (ch, chIdx) => `
-                    <div class="rounded-xl bg-stone-50/80 border border-stone-200/80 p-2.5">
+                      (ch, chIdx) => {
+                        const chapMatCount = (ch.sections || []).reduce(
+                          (acc, s) => acc + (Array.isArray(s.materials) ? s.materials.length : 0),
+                          0
+                        );
+                        return `
+                    <div class="space-y-1.5">
                       <button
                         type="button"
                         data-nav-chapter="chap-${chIdx}"
                         onclick="scrollToChapter(${chIdx})"
-                        class="group/chap w-full text-left text-xs font-bold px-1.5 py-1 rounded-md mb-1.5 cursor-pointer flex items-center justify-between gap-2 transition-colors ${
+                        class="group/chap w-full text-left text-xs font-bold px-2 py-1.5 rounded-lg cursor-pointer flex items-center justify-between gap-2 whitespace-nowrap transition-colors ${
                           state.activeChapterId === `chap-${chIdx}`
                             ? 'text-stone-950'
                             : 'text-stone-800 hover:text-stone-950'
@@ -2204,6 +2207,11 @@
                           ></span>
                           <span class="truncate">${escapeHtml(ch.chapterTitle)}</span>
                         </span>
+                        ${
+                          chapMatCount > 0
+                            ? `<span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold ${bookTheme.badgeBg} border">${chapMatCount}건</span>`
+                            : ''
+                        }
                       </button>
                       <ul class="space-y-1.5">
                         ${ch.sections
@@ -2214,7 +2222,7 @@
                             const hasMaterials = matCount > 0;
 
                             return `
-                            <li class="rounded-lg ${hasMaterials ? 'bg-white border border-stone-200/70' : ''}">
+                            <li class="rounded-lg ${hasMaterials ? 'bg-stone-50/80 border border-stone-200/70' : ''}">
                               <button
                                 type="button"
                                 data-nav-section="${sec.id}"
@@ -2291,7 +2299,8 @@
                           .join('')}
                       </ul>
                     </div>
-                  `
+                  `;
+                      }
                     )
                     .join('')}
                 </div>
@@ -2484,10 +2493,17 @@
 
     function normalizeRemoteBook(rawBook) {
       if (!rawBook || typeof rawBook !== 'object') return rawBook;
+      const rawPdfField =
+        rawBook.previewPdfUrl ??
+        rawBook.preview_pdf_url ??
+        rawBook.PreviewPdfUrl ??
+        rawBook.previewPdf ??
+        rawBook.pdfPreview ??
+        '';
       const normalized = {
         ...rawBook,
         coverImage: extractCoverImageUrl(rawBook.coverImage),
-        previewPdfUrl: extractPdfAttachmentUrl(rawBook.previewPdfUrl || rawBook.previewPdf || rawBook.pdfPreview || '')
+        previewPdfUrl: extractPdfAttachmentUrl(rawPdfField)
       };
       const explicitKey = getExplicitBookThemeKey(normalized);
       if (explicitKey) {
