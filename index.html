@@ -41,12 +41,37 @@
     }
 
     .flipbook-stage {
-      perspective: 1600px;
+      perspective: 1800px;
     }
 
     .flipbook-spread {
       transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
       transform-style: preserve-3d;
+      box-shadow:
+        0 18px 36px -14px rgba(17, 17, 17, 0.22),
+        0 2px 6px rgba(17, 17, 17, 0.08);
+    }
+
+    .book-spine-shadow-left {
+      box-shadow: inset -18px 0 24px -18px rgba(17, 17, 17, 0.28);
+    }
+
+    .book-spine-shadow-right {
+      box-shadow: inset 18px 0 24px -18px rgba(17, 17, 17, 0.28);
+    }
+
+    .book-page-stack-left {
+      box-shadow:
+        -3px 0 0 #e6e1d8,
+        -6px 1px 0 #d8d2c7,
+        -8px 2px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    .book-page-stack-right {
+      box-shadow:
+        3px 0 0 #ece8e0,
+        6px 1px 0 #ddd7cc,
+        8px 2px 4px rgba(0, 0, 0, 0.08);
     }
     .flipbook-turn-next {
       animation: flipNextAnim 0.34s cubic-bezier(0.22, 1, 0.36, 1);
@@ -1171,13 +1196,10 @@
         btn.classList.toggle('text-stone-950', isActive);
       });
 
-      const isChapterOnlyMode = Boolean(state.activeChapterId) && !state.activeSectionId;
       document.querySelectorAll('[data-chap-card]').forEach((card) => {
-        const isMatch = isChapterOnlyMode && card.getAttribute('data-chap-card') === state.activeChapterId;
-        card.classList.toggle('border-2', isMatch);
-        card.classList.toggle('border-stone-950', isMatch);
-        card.classList.toggle('border', !isMatch);
-        card.classList.toggle('border-stone-200/90', !isMatch);
+        card.classList.remove('border-2', 'border-stone-950');
+        if (!card.classList.contains('border')) card.classList.add('border');
+        if (!card.classList.contains('border-stone-200/90')) card.classList.add('border-stone-200/90');
       });
     }
 
@@ -1936,19 +1958,21 @@
         for (let pageNum = 1; pageNum <= numPages; pageNum++) {
           const page = await pdfDoc.getPage(pageNum);
           const unscaledViewport = page.getViewport({ scale: 1 });
-          const targetWidth = 760;
-          const scale = Math.min(2.0, Math.max(1.0, targetWidth / (unscaledViewport.width || 760)));
+          const targetWidth = 1400;
+          const scale = Math.min(3.0, Math.max(2.0, targetWidth / (unscaledViewport.width || 760)));
           const viewport = page.getViewport({ scale });
 
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(viewport.width);
           canvas.height = Math.round(viewport.height);
           const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
           await page.render({ canvasContext: ctx, viewport }).promise;
 
           renderedPages.push({
             pageNum,
-            dataUrl: canvas.toDataURL('image/jpeg', 0.88)
+            dataUrl: canvas.toDataURL('image/png')
           });
         }
 
@@ -2124,48 +2148,48 @@
               </a>
             </div>
 
-            <div class="flipbook-stage">
-              <div class="flipbook-spread ${animCls} grid grid-cols-1 md:grid-cols-2 rounded-2xl border border-stone-200/90 bg-[#F2EFE9] overflow-hidden shadow-inner">
+            <div class="flipbook-stage px-2 sm:px-3 py-1">
+              <div class="flipbook-spread ${animCls} relative grid grid-cols-1 md:grid-cols-2 rounded-lg border border-stone-300/90 bg-[#F7F5F0] overflow-hidden">
                 <div
                   onclick="changePdfFlipSpread(-1, ${totalSpreads})"
-                  class="p-3 sm:p-4 flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-300/70 bg-[#F2EFE9] cursor-pointer group/leftpage select-none"
+                  class="book-spine-shadow-left book-page-stack-left p-3 sm:p-5 flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-300/80 bg-[#FAF8F4] cursor-pointer group/leftpage select-none"
                   title="이전 페이지로 넘기기"
                 >
-                  <div class="rounded-xl overflow-hidden bg-white border border-stone-200/80 shadow-2xs aspect-[3/4] flex items-center justify-center">
+                  <div class="overflow-hidden bg-white border border-stone-200/70 aspect-[3/4] flex items-center justify-center">
                     <img
                       src="${escapeHtml(leftPdfPage.dataUrl)}"
                       alt="${escapeHtml(book.title)} ${leftPdfPage.pageNum}쪽"
                       class="w-full h-full object-contain"
                     />
                   </div>
-                  <div class="pt-2.5 px-1 flex items-center justify-between text-[11px] text-stone-500">
-                    <span class="group-hover/leftpage:text-stone-900 transition-colors">← 이전 장</span>
-                    <span class="font-semibold text-stone-700">p.${leftPdfPage.pageNum}</span>
+                  <div class="pt-2.5 px-0.5 flex items-center justify-between text-[11px] text-stone-500">
+                    <span class="group-hover/leftpage:text-stone-950 transition-colors">← 이전 장</span>
+                    <span class="font-medium text-stone-600">${leftPdfPage.pageNum}</span>
                   </div>
                 </div>
 
                 <div
                   onclick="changePdfFlipSpread(1, ${totalSpreads})"
-                  class="p-3 sm:p-4 flex flex-col justify-between bg-white/75 cursor-pointer group/rightpage select-none"
+                  class="book-spine-shadow-right book-page-stack-right p-3 sm:p-5 flex flex-col justify-between bg-[#FCFBF8] cursor-pointer group/rightpage select-none"
                   title="다음 페이지로 넘기기"
                 >
                   ${
                     rightPdfPage
                       ? `
-                    <div class="rounded-xl overflow-hidden bg-white border border-stone-200/80 shadow-2xs aspect-[3/4] flex items-center justify-center">
+                    <div class="overflow-hidden bg-white border border-stone-200/70 aspect-[3/4] flex items-center justify-center">
                       <img
                         src="${escapeHtml(rightPdfPage.dataUrl)}"
                         alt="${escapeHtml(book.title)} ${rightPdfPage.pageNum}쪽"
                         class="w-full h-full object-contain"
                       />
                     </div>
-                    <div class="pt-2.5 px-1 flex items-center justify-between text-[11px] text-stone-500">
-                      <span class="font-semibold text-stone-700">p.${rightPdfPage.pageNum}</span>
-                      <span class="group-hover/rightpage:text-stone-900 transition-colors">다음 장 →</span>
+                    <div class="pt-2.5 px-0.5 flex items-center justify-between text-[11px] text-stone-500">
+                      <span class="font-medium text-stone-600">${rightPdfPage.pageNum}</span>
+                      <span class="group-hover/rightpage:text-stone-950 transition-colors">다음 장 →</span>
                     </div>
                   `
                       : `
-                    <div class="aspect-[3/4] rounded-xl border border-dashed border-stone-300/80 bg-[#F2EFE9]/50 flex flex-col items-center justify-center text-center p-6">
+                    <div class="aspect-[3/4] border border-dashed border-stone-300/90 bg-[#F2EFE9]/60 flex flex-col items-center justify-center text-center p-6">
                       <p class="font-serif-kr text-sm font-bold text-stone-800 mb-1">미리보기 마지막 면</p>
                       <p class="text-xs text-stone-500">전체 본문은 호라이즌프레스 스토어에서 만나보실 수 있습니다.</p>
                     </div>
@@ -2448,6 +2472,16 @@
                 ? renderReaderReviewsSidebarCard(book, bookTheme)
                 : `
               <nav aria-label="차례 및 자료 인덱스" class="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs transition-all duration-300">
+                <div class="flex items-center justify-between gap-2 px-2 mb-3">
+                  <p class="text-xs font-bold uppercase tracking-wider text-stone-700">
+                    차례 및 자료 인덱스
+                  </p>
+                  <span class="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500">
+                    <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
+                    자료 보충
+                  </span>
+                </div>
+
                 <div class="space-y-3">
                   ${book.chapters
                     .map(
@@ -2620,9 +2654,7 @@
 
                         return `
                           <div id="sec-${sec.id}" data-chap-card="chap-${chIdx}" onclick="event.stopPropagation(); selectSectionFromRight(${chIdx}, '${sec.id}')" class="group/rightsec scroll-mt-24 bg-white/80 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 cursor-pointer transition-all ${
-                            state.activeChapterId === `chap-${chIdx}` && !state.activeSectionId
-                              ? 'border-2 border-stone-950'
-                              : 'border border-stone-200/90'
+                            'border border-stone-200/90'
                           }">
                             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200/80">
                               <div class="flex items-center gap-2 min-w-0">
