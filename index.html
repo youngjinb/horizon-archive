@@ -157,6 +157,21 @@
         toggleActive: 'bg-amber-800 text-white shadow-xs',
         accentText: 'text-amber-800',
         accentRing: 'border-amber-700'
+      },
+      green: {
+        name: 'green',
+        badgeBg: 'bg-emerald-900/10 text-emerald-900 border-emerald-800/25',
+        pageTag: 'bg-emerald-900/10 text-emerald-900 border-emerald-800/30',
+        dotColor: 'bg-emerald-800',
+        quoteBg: 'bg-emerald-50/55 border-emerald-200/80 border-l-emerald-800',
+        quoteMark: 'text-emerald-700/45',
+        memoBg: 'bg-emerald-50/45 border-emerald-200/70 border-l-emerald-900',
+        activeBorder: 'border-emerald-800 bg-emerald-50/55 text-stone-950 font-semibold',
+        activeBadge: 'bg-emerald-800 text-white',
+        primaryBtn: 'bg-emerald-800 text-white hover:bg-emerald-900',
+        toggleActive: 'bg-emerald-800 text-white shadow-xs',
+        accentText: 'text-emerald-800',
+        accentRing: 'border-emerald-800'
       }
     };
 
@@ -165,7 +180,7 @@
       const title = String(book.title || '');
       const id = String(book.id || '').toLowerCase();
       const cls = String(book.coverThemeClass || '').toLowerCase();
-      const explicitTheme = String(book.themeColor || book.accentColor || '').toLowerCase();
+      const explicitTheme = String(book.themeColor || book.accentColor || '').trim().toLowerCase();
 
       if (
         explicitTheme === 'red' ||
@@ -177,6 +192,13 @@
         id.includes('score-takes-care')
       ) {
         return 'red';
+      }
+      if (
+        explicitTheme === 'green' ||
+        cls.includes('emerald') ||
+        cls.includes('green')
+      ) {
+        return 'green';
       }
       if (
         explicitTheme === 'gold' ||
@@ -265,6 +287,8 @@
             let detected = 'black';
             if (avgR > 105 && avgR > avgG * 1.35 && avgR > avgB * 1.35) {
               detected = 'red';
+            } else if (avgG > 105 && avgG > avgR * 1.25 && avgG > avgB * 1.25) {
+              detected = 'green';
             } else if (avgR > 140 && avgG > 105 && avgB < 95) {
               detected = 'gold';
             }
@@ -524,10 +548,6 @@
             quote: '책 본문을 읽고 위키 자료실의 요약표와 체크리스트를 함께 대조하니 각 기업의 전략 차이가 훨씬 선명하게 들어옵니다.'
           }
         ],
-        socialLinks: [
-          { label: '호라이즌프레스 유튜브', url: 'https://www.youtube.com' },
-          { label: '호라이즌프레스 인스타그램', url: 'https://www.instagram.com' }
-        ],
         chapters: [
           {
             chapterTitle: '들어가며. 왜 산업재 기업인가',
@@ -686,10 +706,6 @@
             source: '독자 서평',
             quote: '퍼포먼스 표준 체크리스트를 팀 회의에 그대로 적용해 보았는데, 결과 압박 대신 실행 디테일에 집중하는 분위기가 만들어졌습니다.'
           }
-        ],
-        socialLinks: [
-          { label: '호라이즌프레스 유튜브', url: 'https://www.youtube.com' },
-          { label: '호라이즌프레스 인스타그램', url: 'https://www.instagram.com' }
         ],
         chapters: [
           {
@@ -1935,7 +1951,6 @@
                 </div>
               </nav>
             `
-                : ''
             }
           </aside>
 
@@ -2020,8 +2035,6 @@
             `
                 : ''
             }
-
-            
           </main>
         </div>
       `;
