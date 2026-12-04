@@ -1111,12 +1111,12 @@
         const isCurrent = btn.getAttribute('data-nav-section') === sectionId;
         const hasMaterials = btn.getAttribute('data-has-materials') === 'true';
 
-        btn.className = 'w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ' + (
+        btn.className = 'w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ' + (
           isCurrent
-            ? `border ${theme.activeBorder}`
+            ? 'text-stone-950 font-semibold'
             : hasMaterials
-            ? 'border border-transparent text-stone-800 hover:bg-stone-100'
-            : 'border border-transparent text-stone-400 hover:bg-stone-50'
+            ? 'text-stone-800 hover:text-stone-950'
+            : 'text-stone-400 hover:text-stone-600'
         );
 
         const badge = btn.querySelector('[data-toc-badge]');
@@ -1137,22 +1137,16 @@
           dot.classList.toggle('opacity-100', isActive);
           dot.classList.toggle('opacity-0', !isActive);
         }
-        btn.classList.toggle('bg-stone-200/80', isActive);
-        btn.classList.toggle('border', isActive);
-        btn.classList.toggle('border-stone-900', isActive);
-        btn.classList.toggle('shadow-2xs', isActive);
         btn.classList.toggle('text-stone-950', isActive);
-        btn.classList.toggle('bg-transparent', !isActive);
-        btn.classList.toggle('border-transparent', !isActive);
       });
 
-      document.querySelectorAll('[id^="chap-"]').forEach((el) => {
-        const isActiveChap = Boolean(state.activeChapterId) && el.id === state.activeChapterId;
-        el.classList.toggle('border-2', isActiveChap);
-        el.classList.toggle('border-stone-950', isActiveChap);
-        el.classList.toggle('bg-white/40', isActiveChap);
-        el.classList.toggle('border', !isActiveChap);
-        el.classList.toggle('border-transparent', !isActiveChap);
+      const isChapterOnlyMode = Boolean(state.activeChapterId) && !state.activeSectionId;
+      document.querySelectorAll('[data-chap-card]').forEach((card) => {
+        const isMatch = isChapterOnlyMode && card.getAttribute('data-chap-card') === state.activeChapterId;
+        card.classList.toggle('border-2', isMatch);
+        card.classList.toggle('border-stone-950', isMatch);
+        card.classList.toggle('border', !isMatch);
+        card.classList.toggle('border-stone-200/90', !isMatch);
       });
     }
 
@@ -2190,10 +2184,10 @@
                         type="button"
                         data-nav-chapter="chap-${chIdx}"
                         onclick="scrollToChapter(${chIdx})"
-                        class="group/chap w-full text-left text-xs font-bold px-3 py-2.5 rounded-xl mb-1.5 cursor-pointer flex items-center justify-between gap-2 transition-all ${
+                        class="group/chap w-full text-left text-xs font-bold px-2 py-1.5 rounded-lg mb-1 cursor-pointer flex items-center justify-between gap-2 transition-colors ${
                           state.activeChapterId === `chap-${chIdx}`
-                            ? 'bg-stone-200/80 border border-stone-900 text-stone-950 shadow-2xs'
-                            : 'bg-transparent border border-transparent text-stone-800 hover:bg-stone-100/80'
+                            ? 'text-stone-950'
+                            : 'text-stone-800 hover:text-stone-950'
                         }"
                       >
                         <span class="flex items-center gap-2 min-w-0">
@@ -2217,18 +2211,18 @@
                             const activeBtnClass = `border ${bookTheme.activeBorder}`;
 
                             return `
-                            <li class="rounded-xl transition-colors ${hasMaterials ? 'bg-stone-50/70' : ''}">
+                            <li>
                               <button
                                 type="button"
                                 data-nav-section="${sec.id}"
                                 data-has-materials="${hasMaterials}"
                                 onclick="handleTocClick('${sec.id}', ${hasMaterials})"
-                                class="w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
+                                class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ${
                                   active
-                                    ? activeBtnClass
+                                    ? 'text-stone-950 font-semibold'
                                     : hasMaterials
-                                    ? 'border border-transparent text-stone-800 hover:bg-stone-100'
-                                    : 'border border-transparent text-stone-400 hover:bg-stone-50'
+                                    ? 'text-stone-800 hover:text-stone-950'
+                                    : 'text-stone-400 hover:text-stone-600'
                                 }"
                               >
                                 <span class="flex items-start gap-1.5 min-w-0 group/sec">
@@ -2351,7 +2345,11 @@
                         if (visibleMaterials.length === 0) return '';
 
                         return `
-                          <div id="sec-${sec.id}" onclick="event.stopPropagation(); selectSectionFromRight(${chIdx}, '${sec.id}')" class="group/rightsec scroll-mt-24 bg-white/80 border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 cursor-pointer">
+                          <div id="sec-${sec.id}" data-chap-card="chap-${chIdx}" onclick="event.stopPropagation(); selectSectionFromRight(${chIdx}, '${sec.id}')" class="group/rightsec scroll-mt-24 bg-white/80 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4 cursor-pointer transition-all ${
+                            state.activeChapterId === `chap-${chIdx}` && !state.activeSectionId
+                              ? 'border-2 border-stone-950'
+                              : 'border border-stone-200/90'
+                          }">
                             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200/80">
                               <div class="flex items-center gap-2 min-w-0">
                                 <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} ${
@@ -2376,13 +2374,8 @@
 
                     if (!sectionsHtml.trim()) return '';
 
-                    const isChapActive = state.activeChapterId === `chap-${chIdx}`;
                     return `
-                      <section id="chap-${chIdx}" class="scroll-mt-24 space-y-4 rounded-2xl p-4 sm:p-5 transition-all duration-200 ${
-                        isChapActive
-                          ? 'border-2 border-stone-950 bg-white/40'
-                          : 'border border-transparent'
-                      }">
+                      <section id="chap-${chIdx}" class="scroll-mt-24 space-y-4">
                         <div onclick="selectChapterFromRight(${chIdx}, false)" class="border-b border-stone-300/80 pb-2 cursor-pointer">
                           <h2 class="text-base sm:text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
                         </div>
