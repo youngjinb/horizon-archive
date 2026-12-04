@@ -926,6 +926,7 @@
       searchQuery: '',
       isComposing: false,
       selectedBookId: archiveBooks[0] ? archiveBooks[0].id : null,
+      activeChapterId: null,
       activeSectionId: null,
       detailTab: 'preview',
       previewSpreadIndex: 0,
@@ -1116,24 +1117,49 @@
       });
     }
 
+    function syncChapterActiveIndicators() {
+      document.querySelectorAll('[data-nav-chapter]').forEach((btn) => {
+        const chId = btn.getAttribute('data-nav-chapter');
+        const dot = btn.querySelector('[data-chapter-dot]');
+        const isActive = Boolean(state.activeChapterId) && state.activeChapterId === chId;
+        if (dot) {
+          dot.classList.toggle('opacity-100', isActive);
+          dot.classList.toggle('opacity-0', !isActive);
+        }
+        btn.classList.toggle('underline', isActive);
+        btn.classList.toggle('text-stone-950', isActive);
+      });
+
+      document.querySelectorAll('[id^="chap-"]').forEach((el) => {
+        const isActiveChap = Boolean(state.activeChapterId) && el.id === state.activeChapterId;
+        el.classList.toggle('border-2', isActiveChap);
+        el.classList.toggle('border-stone-950', isActiveChap);
+        el.classList.toggle('p-4', isActiveChap);
+        el.classList.toggle('sm:p-5', isActiveChap);
+        el.classList.toggle('bg-white/60', isActiveChap);
+      });
+    }
+
     function scrollToChapter(chIdx) {
       const targetId = `chap-${chIdx}`;
+      state.activeChapterId = targetId;
+      state.activeSectionId = null;
+
       if (state.detailTab !== 'wiki') {
         state.detailTab = 'wiki';
         renderApp();
-        setTimeout(() => scrollToChapter(chIdx), 60);
+        setTimeout(() => {
+          syncChapterActiveIndicators();
+          const el = document.getElementById(targetId);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
         return;
       }
-      document.querySelectorAll('[id^="chap-"]').forEach((el) => {
-        el.classList.remove('border-2', 'border-stone-950', 'p-4', 'sm:p-5', 'bg-white/60');
-      });
+
+      syncChapterActiveIndicators();
       const el = document.getElementById(targetId);
       if (el) {
-        el.classList.add('border-2', 'border-stone-950', 'p-4', 'sm:p-5', 'bg-white/60');
         el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        setTimeout(() => {
-          el.classList.remove('border-2', 'border-stone-950', 'p-4', 'sm:p-5', 'bg-white/60');
-        }, 2200);
       }
     }
 
@@ -1504,7 +1530,13 @@
 
                   <div class="mt-5 pt-4 border-t border-stone-100">
                     <div class="flex items-center justify-between gap-3">
-
+                      <button
+                        type="button"
+                        onclick="navigateToBook('${book.id}')"
+                        class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold ${bookTheme.hoverTintBtn} transition-colors cursor-pointer"
+                      >
+                        자세히 보기
+                      </button>
                       <a
                         href="${escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK))}"
                         target="_blank"
@@ -2043,9 +2075,26 @@
                 <div class="space-y-4">
                   ${book.chapters
                     .map(
-                      (ch) => `
+                      (ch, chIdx) => `
                     <div>
-                      <p class="text-xs font-semibold text-stone-800 px-2 mb-1.5">${escapeHtml(ch.chapterTitle)}</p>
+                      <button
+                        type="button"
+                        data-nav-chapter="chap-${chIdx}"
+                        onclick="scrollToChapter(${chIdx})"
+                        class="group/chap w-full text-left text-xs font-bold px-2 py-1 rounded-md mb-1.5 cursor-pointer flex items-center gap-1.5 transition-colors ${
+                          state.activeChapterId === `chap-${chIdx}`
+                            ? 'text-stone-950 underline'
+                            : 'text-stone-800 hover:text-stone-950 hover:underline'
+                        }"
+                      >
+                        <span
+                          data-chapter-dot
+                          class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} transition-opacity ${
+                            state.activeChapterId === `chap-${chIdx}` ? 'opacity-100' : 'opacity-0 group-hover/chap:opacity-100'
+                          }"
+                        ></span>
+                        <span class="truncate">${escapeHtml(ch.chapterTitle)}</span>
+                      </button>
                       <ul class="space-y-1.5">
                         ${ch.sections
                           .map((sec) => {
@@ -2071,11 +2120,9 @@
                                     : 'border border-transparent text-stone-400 hover:bg-stone-50'
                                 }"
                               >
-                                <span class="flex items-start gap-1.5 min-w-0">
-                                  <span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
-                                    hasMaterials
-                                      ? bookTheme.dotColor
-                                      : 'bg-stone-200'
+                                <span class="flex items-start gap-1.5 min-w-0 group/sec">
+                                  <span class="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} transition-opacity ${
+                                    active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
                                   }"></span>
                                   <span class="line-clamp-2">${escapeHtml(sec.title)}</span>
                                 </span>
@@ -2107,7 +2154,7 @@
                                         class="w-full text-left flex items-center justify-between gap-1.5 py-1 px-1.5 rounded-md text-[11px] text-stone-600 hover:text-stone-950 hover:bg-stone-100/90 transition-colors cursor-pointer group"
                                       >
                                         <span class="flex items-center gap-1.5 min-w-0">
-                                          <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor}"></span>
+                                          <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover:opacity-100 transition-opacity"></span>
                                           <span class="truncate group-hover:underline">${escapeHtml(mat.title)}</span>
                                         </span>
                                         ${
@@ -2173,7 +2220,7 @@
                 ? `
               <div class="space-y-9 pt-2">
                 ${book.chapters
-                  .map((ch) => {
+                  .map((ch, chIdx) => {
                     const sectionsHtml = ch.sections
                       .map((sec) => {
                         const visibleMaterials = Array.isArray(sec.materials) ? sec.materials : [];
@@ -2181,10 +2228,12 @@
                         if (visibleMaterials.length === 0) return '';
 
                         return `
-                          <div id="sec-${sec.id}" class="scroll-mt-24 bg-white/80 border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
+                          <div id="sec-${sec.id}" class="group/rightsec scroll-mt-24 bg-white/80 border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
                             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-200/80">
-                              <div class="flex items-center gap-2.5 min-w-0">
-                                <span class="w-2 h-2 rounded-full shrink-0 ${bookTheme.dotColor}"></span>
+                              <div class="flex items-center gap-2 min-w-0">
+                                <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} ${
+                                  state.activeSectionId === sec.id ? 'opacity-100' : 'opacity-0 group-hover/rightsec:opacity-100'
+                                } transition-opacity"></span>
                                 <h3 class="text-sm sm:text-[15px] font-bold text-stone-900 leading-snug">${escapeHtml(sec.title)}</h3>
                                 <span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${bookTheme.activeBadge}">
                                   자료 ${visibleMaterials.length}건
@@ -2205,7 +2254,7 @@
                     if (!sectionsHtml.trim()) return '';
 
                     return `
-                      <section class="space-y-4">
+                      <section id="chap-${chIdx}" class="scroll-mt-24 space-y-4 rounded-2xl transition-all duration-200">
                         <div class="border-b border-stone-300/80 pb-2">
                           <h2 class="text-base sm:text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
                         </div>
