@@ -6,8 +6,6 @@
   <title>Horizon Press — 독자 자료실</title>
   <!-- Tailwind CSS 로드 -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- PDF.js 로드 (PDF 기반 자체 플립북 미리보기) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <!-- 구글 폰트 로드 (Inter, Noto Sans KR, Noto Serif KR, Oswald) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -43,31 +41,22 @@
       font-family: 'Oswald', 'Inter', sans-serif;
     }
 
-    /* 플립북 책등 그림자 효과 */
-    .flipbook-spine-shadow {
-      background: linear-gradient(
-        90deg,
-        rgba(0, 0, 0, 0) 0%,
-        rgba(0, 0, 0, 0.04) 45%,
-        rgba(0, 0, 0, 0.14) 50%,
-        rgba(0, 0, 0, 0.04) 55%,
-        rgba(0, 0, 0, 0) 100%
-      );
+    .flipbook-stage {
+      perspective: 1600px;
     }
 
-    /* 전체화면 모드 오버라이드 */
-    .flipbook-fullscreen {
-      position: fixed !important;
-      inset: 0 !important;
-      z-index: 60 !important;
-      border-radius: 0 !important;
-      margin: 0 !important;
-      width: 100vw !important;
-      height: 100vh !important;
-      max-width: none !important;
-      display: flex !important;
-      flex-direction: column !important;
-      background-color: #1c1917 !important;
+    .flipbook-spread {
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+
+    .flipbook-turning-next {
+      transform: rotateY(-6deg) scale(0.985);
+      opacity: 0.72;
+    }
+
+    .flipbook-turning-prev {
+      transform: rotateY(6deg) scale(0.985);
+      opacity: 0.72;
     }
   </style>
 </head>
@@ -76,12 +65,6 @@
   <div id="app-root"></div>
 
   <script>
-    // PDF.js 워커 설정
-    if (window.pdfjsLib) {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-    }
-
     // =========================================================================
     // 1. 상수 및 보안 유틸리티
     // =========================================================================
@@ -89,8 +72,6 @@
     const MORE_READING_URL = 'https://www.generalfox.kr';
     const LOGO_STANDARD_SRC = 'horizon press_Standard (1).png';
     const ARCHIVE_API_ENDPOINT = '/api/archive';
-    const DEFAULT_YOUTUBE_URL = 'https://www.youtube.com';
-    const DEFAULT_INSTAGRAM_URL = 'https://www.instagram.com';
 
     function escapeHtml(value) {
       if (value === null || value === undefined) return '';
@@ -108,14 +89,41 @@
       if (
         trimmed.startsWith('https://') ||
         trimmed.startsWith('http://') ||
+        trimmed.startsWith('blob:') ||
+        trimmed.startsWith('data:image/') ||
         trimmed.startsWith('/') ||
         trimmed.startsWith('./') ||
-        trimmed.startsWith('blob:') ||
         !trimmed.includes(':')
       ) {
         return trimmed;
       }
       return fallback;
+    }
+
+    // Airtable Attachment 배열 또는 단일 URL 문자열에서 이미지 주소를 안전하게 추출
+    function extractCoverImageUrl(rawCover) {
+      if (!rawCover) return '';
+      if (typeof rawCover === 'string') return rawCover.trim();
+      if (Array.isArray(rawCover) && rawCover.length > 0) {
+        const first = rawCover[0];
+        if (typeof first === 'string') return first.trim();
+        if (first && typeof first === 'object') {
+          return (
+            (first.thumbnails && first.thumbnails.large && first.thumbnails.large.url) ||
+            first.url ||
+            (first.thumbnails && first.thumbnails.full && first.thumbnails.full.url) ||
+            ''
+          ).trim();
+        }
+      }
+      if (typeof rawCover === 'object') {
+        return (
+          (rawCover.thumbnails && rawCover.thumbnails.large && rawCover.thumbnails.large.url) ||
+          rawCover.url ||
+          ''
+        ).trim();
+      }
+      return '';
     }
 
     // =========================================================================
@@ -133,7 +141,11 @@
         quoteMark: 'text-zinc-400',
         memoBg: 'bg-zinc-50/90 border-zinc-200 border-l-zinc-700',
         activeBorder: 'border-zinc-900 bg-stone-100/70 text-stone-950 font-semibold',
-        activeBadge: 'bg-zinc-900 text-white'
+        activeBadge: 'bg-zinc-900 text-white',
+        primaryBtn: 'bg-zinc-900 text-white hover:bg-zinc-800',
+        toggleActive: 'bg-zinc-900 text-white shadow-xs',
+        accentText: 'text-zinc-900',
+        accentRing: 'border-zinc-900'
       },
       red: {
         name: 'red',
@@ -143,7 +155,11 @@
         quoteMark: 'text-[#7C231D]/45',
         memoBg: 'bg-red-50/45 border-red-200/70 border-l-[#991B1B]',
         activeBorder: 'border-[#7C231D] bg-rose-50/50 text-stone-950 font-semibold',
-        activeBadge: 'bg-[#7C231D] text-white'
+        activeBadge: 'bg-[#7C231D] text-white',
+        primaryBtn: 'bg-[#7C231D] text-white hover:bg-[#641B16]',
+        toggleActive: 'bg-[#7C231D] text-white shadow-xs',
+        accentText: 'text-[#7C231D]',
+        accentRing: 'border-[#7C231D]'
       },
       gold: {
         name: 'gold',
@@ -153,7 +169,11 @@
         quoteMark: 'text-amber-500/60',
         memoBg: 'bg-yellow-50/50 border-amber-200/70 border-l-amber-500',
         activeBorder: 'border-amber-700 bg-amber-50/55 text-stone-950 font-semibold',
-        activeBadge: 'bg-amber-700 text-white'
+        activeBadge: 'bg-amber-700 text-white',
+        primaryBtn: 'bg-amber-800 text-white hover:bg-amber-900',
+        toggleActive: 'bg-amber-800 text-white shadow-xs',
+        accentText: 'text-amber-800',
+        accentRing: 'border-amber-700'
       }
     };
 
@@ -173,13 +193,15 @@
     }
 
     function detectBookThemeFromCover(book) {
-      if (!book || !book.coverImage) return;
+      if (!book) return;
+      const coverUrl = extractCoverImageUrl(book.coverImage);
+      if (!coverUrl) return;
       if (COVER_COLOR_CACHE.has(book.id)) {
         book.detectedTheme = COVER_COLOR_CACHE.get(book.id);
         return;
       }
 
-      const safeSrc = sanitizeUrl(book.coverImage, '');
+      const safeSrc = sanitizeUrl(coverUrl, '');
       if (!safeSrc) return;
       const imgSrc = safeSrc.startsWith('http://') || safeSrc.startsWith('https://') ? safeSrc : encodeURI(safeSrc);
 
@@ -358,14 +380,19 @@
           : mode === 'detail'
           ? 'aspect-[4661/3642] w-full'
           : 'h-60 w-full';
-      const activeSlide = imageOverride || {
-        src: book.coverImage,
-        label: book.category,
-        caption: book.title,
-        subCaption: book.subtitle,
-        footerText: book.authors,
-        themeClass: book.coverThemeClass
-      };
+      const resolvedSrc = imageOverride && imageOverride.src
+        ? extractCoverImageUrl(imageOverride.src)
+        : extractCoverImageUrl(book.coverImage);
+      const activeSlide = imageOverride
+        ? { ...imageOverride, src: resolvedSrc }
+        : {
+            src: resolvedSrc,
+            label: book.category,
+            caption: book.title,
+            subCaption: book.subtitle,
+            footerText: book.authors,
+            themeClass: book.coverThemeClass
+          };
 
       const fallbackCard =
         mode === 'detail' || mode === 'card-horizontal' || mode === 'card'
@@ -404,7 +431,9 @@
 
       const radiusClass = mode === 'detail' ? 'rounded-xl' : 'rounded-xl';
       const safeSrc = sanitizeUrl(activeSlide.src, '');
-      const imgSrc = safeSrc.startsWith('http://') || safeSrc.startsWith('https://') ? safeSrc : encodeURI(safeSrc);
+      const imgSrc = safeSrc.startsWith('http://') || safeSrc.startsWith('https://') || safeSrc.startsWith('blob:') || safeSrc.startsWith('data:')
+        ? safeSrc
+        : encodeURI(safeSrc);
 
       return `
         <div class="${heightClass} ${radiusClass} overflow-hidden bg-stone-900 border border-stone-200 relative">
@@ -433,67 +462,49 @@
         isbn: '979-11-992746-0-0',
         releaseDate: '2025년 06월',
         storeUrl: 'https://mkt.shopping.naver.com/link/683e8a3ce625370ec15b0f23',
-        youtubeUrl: 'https://www.youtube.com/@generalfox',
-        instagramUrl: 'https://www.instagram.com',
         coverImage: '썸네일_2.jpg',
         coverThemeClass: 'bg-zinc-950 text-stone-100',
         summary:
           '장기 복리 성과를 만들어 온 대표 산업재 기업들의 자본 배분과 운영 시스템 사례를 지면 너머의 표와 원문 비교, 강연 노트로 보충합니다.',
-        sampleSpreadPages: [
+        previewPages: [
           {
             pageNum: 1,
-            chapterLabel: '들어가며 · 왜 산업재 기업인가',
-            heading: '평범해 보이는 산업에서 탄생한 압도적 복리 승자들',
-            paragraphs: [
-              '투자자들의 시선은 늘 화려한 소비재와 최신 기술 기업에 머뭅니다. 하지만 지난 수십 년간 시장을 압도하는 장기 복리 수익을 기록한 기업들 중 상당수는 공장과 현장, 부품과 설비를 다루는 산업재 기업이었습니다.',
-              '이 책은 다나허(Danaher), 로퍼(Roper), 트랜스다임(TransDigm), 허니웰 등 위대한 산업재 기업들이 어떻게 자본을 배분하고 현장의 운영 시스템을 정착시켰는지 1차 인터뷰와 재무 기록을 통해 추적합니다.'
-            ],
-            quote: '“지름길은 없다. 복리의 엔진은 매일의 표준화된 실행과 냉철한 자본 배분 위에서만 돌아간다.”'
+            label: '표지 · 서문',
+            heading: '들어가며 — 왜 산업재 기업인가',
+            body: '실리콘밸리의 화려한 기술주 너머에는 수십 년간 묵묵히 주주가치를 복리로 불려온 산업재 거인들이 존재합니다. 다나허, 로퍼, 트랜스다임, 하니웰은 화려한 구호 대신 현장의 규율과 냉철한 자본 배분으로 시장을 이겼습니다.'
           },
           {
             pageNum: 2,
-            chapterLabel: '1부 · 자본 배분과 운영 시스템',
-            heading: '다나허 비즈니스 시스템(DBS)의 본질',
-            paragraphs: [
-              '다나허의 성공을 단순히 공격적인 인수합병(M&A)의 결과로만 해석하면 절반만 본 것입니다. 진정한 핵심은 인수한 기업에 이식한 공통의 언어와 문제 해결 체계, 즉 DBS(Danaher Business System)에 있습니다.',
-              '카이제(Kaizen) 정신에 뿌리를 둔 이 시스템은 경영진의 구호가 아니라 현장의 작업자와 엔지니어가 매일 숫자와 프로세스를 점검하는 살아있는 규율로 작동했습니다.'
-            ],
-            quote: '• 정책 전개(Policy Deployment): 최상위 전략 목표를 현장 단위의 실행 과제로 분해\n• 일일 관리(Daily Management): 매일 핵심 지표를 점검하고 편차 발생 시 즉시 원인 규명'
+            label: 'p.14',
+            heading: '복리 승자들의 공통된 DNA',
+            body: '위대한 산업재 기업들은 경기 순환의 파도를 피하려 하지 않습니다. 대신 불황기에 우량 자산을 합리적 가격에 인수하고, 검증된 운영 시스템을 이식해 마진과 현금흐름을 구조적으로 끌어올립니다.'
           },
           {
             pageNum: 3,
-            chapterLabel: '1부 · 니치 시장과 현금흐름 중심 인수 전략',
-            heading: '로퍼와 트랜스다임의 가격 결정력',
-            paragraphs: [
-              '고객사의 전체 원가에서 차지하는 비중은 작지만, 성능과 신뢰성이 결여될 경우 막대한 비용을 초래하는 핵심 부품과 소프트웨어. 니치 산업재 기업들은 바로 이 지점에서 강력한 가격 결정력과 높은 잉여현금흐름 전환율을 확보합니다.',
-              '확보된 현금은 배당으로 흩어지지 않고, 다시 유사한 경제적 해자를 지닌 기업을 인수하는 자본 배분의 선순환으로 이어집니다.'
-            ],
-            quote: '“현금흐름은 거짓말을 하지 않는다. 진정한 경쟁 우위는 높은 마진과 낮은 자본집약도의 교차점에서 드러난다.”'
+            label: 'p.28',
+            heading: '1부. 자본 배분과 운영 시스템',
+            body: '다나허 비즈니스 시스템(DBS)은 단순한 품질 관리 도구가 아닙니다. 경영진부터 현장 작업자까지 동일한 언어로 문제를 정의하고 매일 개선을 실행하게 만드는 살아있는 운영 체제입니다.'
           },
           {
             pageNum: 4,
-            chapterLabel: '2부 · 제국의 흥망과 거버넌스의 교훈',
-            heading: 'GE와 보잉이 남긴 거버넌스 경고등',
-            paragraphs: [
-              '한때 세계 최고 경영의 교과서로 불렸던 제너럴 일렉트릭(GE)과 항공 산업의 절대 강자였던 보잉(Boeing)의 추락은, 현장 엔지니어링과 장기 투자 대신 단기 실적 맞추기와 금융공학에 기울었을 때 어떤 대가를 치르는지 생생히 보여줍니다.',
-              '위대한 기업과 흔들리는 기업을 가르는 차이는 결국 리더십의 자본 규율과 현장에 대한 존중에 있습니다.'
-            ],
-            quote: '전체 본문 및 상세 재무 사례는 네이버 스마트스토어 출간 도서에서 확인하실 수 있습니다.'
+            label: 'p.42',
+            heading: '지속 가능한 경쟁우위의 원천',
+            body: '니치 시장에서 대체 불가능한 핵심 부품을 공급하는 기업은 강력한 가격 결정력을 갖습니다. 애프터마켓 비중이 높을수록 경기 침체기에도 안정적인 잉여현금흐름이 창출됩니다.'
           }
         ],
-        reviews: [
+        readerReviews: [
           {
-            reviewer: '네이버 스토어 구매 독자 · kim****',
-            rating: 5,
-            date: '2025.07',
-            comment: '산업재 기업들의 자본 배분과 DBS 운영 체계를 이렇게 깊이 있게 다룬 번역서는 처음입니다. 위키 자료실의 비교표와 함께 읽으니 이해가 훨씬 빠릅니다.'
+            source: '네이버 스마트스토어 독자평',
+            quote: '단순한 기업 성공담이 아니라 자본 배분과 운영 시스템의 디테일을 숫자 중심으로 짚어주어 투자 기준을 세우는 데 큰 도움이 되었습니다.'
           },
           {
-            reviewer: '가치투자 독서모임 · park****',
-            rating: 5,
-            date: '2025.08',
-            comment: '다나허, 로퍼, 트랜스다임의 차이를 명확하게 짚어주고 GE·보잉의 교훈까지 균형 있게 담아내어 투자 필독서로 손색이 없습니다.'
+            source: '독자 서평',
+            quote: '책 본문을 읽고 위키 자료실의 요약표와 체크리스트를 함께 대조하니 각 기업의 전략 차이가 훨씬 선명하게 들어옵니다.'
           }
+        ],
+        socialLinks: [
+          { label: '호라이즌프레스 유튜브', url: 'https://www.youtube.com' },
+          { label: '호라이즌프레스 인스타그램', url: 'https://www.instagram.com' }
         ],
         chapters: [
           {
@@ -539,7 +550,8 @@
                     description:
                       '단발성 컨설팅이 아닌 현장 직원 스스로 문제를 정의하고 개선 사이클을 돌리는 핵심 습관 정리입니다.',
                     quoteText:
-                      '• 정책 전개(Policy Deployment): 최상위 전략 목표를 현장 단위의 실행 과제로 분해\n• 일일 관리(Daily Management): 매일 핵심 지표를 점검하고 편차 발생 시 즉시 원인 규명'
+                      '• 정책 전개(Policy Deployment): 최상위 전략 목표를 현장 단위의 실행 과제로 분해
+• 일일 관리(Daily Management): 매일 핵심 지표를 점검하고 편차 발생 시 즉시 원인 규명'
                   }
                 ]
               },
@@ -562,7 +574,9 @@
                     description:
                       '각 기업의 사업 구조 재편 맥락을 읽을 때 함께 대조해 볼 수 있는 핵심 점검 항목입니다.',
                     quoteText:
-                      '1. 해당 사업부는 독자적인 경쟁 우위와 가격 결정력을 보유하고 있는가?\n2. 추가 자본을 투입할 때 기대 수익률이 자본비용을 상회하는가?\n3. 그룹 전체의 운영 역량이 해당 사업부의 성과에 실질적으로 기여하는가?'
+                      '1. 해당 사업부는 독자적인 경쟁 우위와 가격 결정력을 보유하고 있는가?
+2. 추가 자본을 투입할 때 기대 수익률이 자본비용을 상회하는가?
+3. 그룹 전체의 운영 역량이 해당 사업부의 성과에 실질적으로 기여하는가?'
                   }
                 ]
               }
@@ -622,67 +636,49 @@
         isbn: '979-11-992746-1-7',
         releaseDate: '2026년 04월',
         storeUrl: 'https://mkt.shopping.naver.com/link/69dc80405090d3336822b141',
-        youtubeUrl: 'https://www.youtube.com/@generalfox',
-        instagramUrl: 'https://www.instagram.com',
         coverImage: '썸네일 (1)_2.jpg',
         coverThemeClass: 'bg-[#7C231D] text-stone-100',
         summary:
           '결과(점수)가 아니라 과정과 기준(표준)에 집중했던 빌 월시의 리더십 철학을 표와 메모, 독서 가이드로 정리했습니다.',
-        sampleSpreadPages: [
+        previewPages: [
           {
             pageNum: 1,
-            chapterLabel: '프롤로그 · 가장 어두운 출발선에서',
-            heading: '2승 14패 팀을 맡으며 가장 먼저 바꾼 것',
-            paragraphs: [
-              '1979년 샌프란시스코 포티나이너스(49ers)는 NFL 최하위권의 무너진 팀이었습니다. 승패 기록만 보면 당장 승리를 외치며 선수들을 채찍질해야 할 것처럼 보였습니다.',
-              '하지만 빌 월시 감독은 라커룸 화이트보드에 ‘우승’이나 ‘승수’를 적지 않았습니다. 대신 구단의 모든 구성원이 매일 지켜야 할 행동의 기준, 즉 ‘실행 표준(Standard of Performance)’을 세우는 일부터 시작했습니다.'
-            ],
-            quote: '“점수는 과정이 제대로 작동할 때 따라오는 결과다.”'
+            label: '프롤로그',
+            heading: '가장 어두운 출발선에서',
+            body: '1979년 샌프란시스코 포티나이너스의 지휘봉을 잡았을 때 팀은 리그 최약체였습니다. 빌 월시는 우승을 외치는 대신 구단 전체의 행동 기준인 "퍼포먼스 표준(Standard of Performance)"을 세우는 일부터 시작했습니다.'
           },
           {
             pageNum: 2,
-            chapterLabel: '1부 · 기준과 표준 세우기',
-            heading: '조직 표준(Standard of Performance) 설계',
-            paragraphs: [
-              '월시 감독에게 표준이란 경기 당일의 투혼이 아니었습니다. 훈련장에 들어서는 태도, 코치진의 회의 준비 시간, 구단 직원들의 전화 응대 방식까지 모든 일상의 디테일이 하나의 기준 아래 정렬되어야 했습니다.',
-              '단기 스코어에 일희일비하지 않고 매일의 실행 밀도를 끌어올렸을 때, 팀은 3년 만에 창단 첫 슈퍼볼 우승이라는 역사를 써 내려갔습니다.'
-            ],
-            quote: '1. 연습과 회의 시작 전 철저한 사전 준비\n2. 모든 구성원에 대한 상호 존중과 전문적 태도\n3. 실수 발생 시 감정적 비난 대신 즉각적인 교정 훈련'
+            label: 'p.18',
+            heading: '점수가 아니라 기준에 집중하라',
+            body: '스코어보드를 쳐다보는 것만으로는 단 1점도 올릴 수 없습니다. 우리가 통제할 수 있는 것은 오직 훈련의 밀도, 준비의 철저함, 그리고 모든 구성원이 매일 지키는 사소한 태도뿐입니다.'
           },
           {
             pageNum: 3,
-            chapterLabel: '1부 · 디테일에 대한 집착과 사소한 습관의 힘',
-            heading: '작은 습관이 승부처의 침착함을 만든다',
-            paragraphs: [
-              '경기 종료 2분을 남긴 극한의 압박 속에서 선수들이 흔들리지 않는 이유는, 이미 평소의 훈련에서 수백 번 반복된 동작과 판단 기준이 몸에 배어 있기 때문입니다.',
-              '리더의 역할은 위기의 순간에 기적을 바라는 것이 아니라, 평온한 날에 흔들리지 않는 시스템을 구축해 두는 것입니다.'
-            ],
-            quote: '“디테일을 가볍게 여기는 조직은 결정적인 순간에 반드시 그 대가를 치른다.”'
+            label: 'p.34',
+            heading: '1부. 기준과 표준 세우기',
+            body: '전화를 받는 방식부터 연습장에 들어서는 태도까지, 빌 월시는 조직의 모든 접점에 명확한 기대치를 부여했습니다. 기준이 문화로 자리 잡자 승리는 자연스러운 부산물이 되었습니다.'
           },
           {
             pageNum: 4,
-            chapterLabel: '2부 · 위기 대응과 문화 유지',
-            heading: '패배 이후의 감정 통제와 다음 플레이 준비',
-            paragraphs: [
-              '패배 직후 라커룸의 공기는 차갑고 무겁습니다. 이때 리더가 감정에 휩쓸려 비난을 쏟아내면 조직은 위축되고 다음 경기를 준비할 에너지를 잃습니다.',
-              '빌 월시는 패배의 원인을 냉정하게 분석하되, 그 분석이 끝나는 즉시 다음 플레이와 다음 주 훈련으로 시선을 돌리는 정서적 회복 탄력성을 팀 문화로 정착시켰습니다.'
-            ],
-            quote: '전체 본문 및 리더십 회고 가이드는 네이버 스마트스토어 출간 도서에서 확인하실 수 있습니다.'
+            label: 'p.56',
+            heading: '위기 속에서 흔들리지 않는 침착함',
+            body: '패배 직후 리더가 감정에 휩쓸리면 조직 전체가 방향을 잃습니다. 월시는 경기 종료 휘슬이 울리는 순간 이미 다음 주 훈련 계획을 설계하며 냉정함을 유지했습니다.'
           }
         ],
-        reviews: [
+        readerReviews: [
           {
-            reviewer: '스타트업 팀리더 · lee****',
-            rating: 5,
-            date: '2026.04',
-            comment: '결과 수치만 압박하던 기존 관리 방식에서 벗어나 우리 팀만의 실행 기준(Standard)을 다시 세우게 해준 책입니다.'
+            source: '네이버 스마트스토어 독자평',
+            quote: '스포츠 리더십 책을 넘어 작은 팀이나 회사를 운영하는 사람에게 매일 점검해야 할 기준이 무엇인지 일깨워 주는 책입니다.'
           },
           {
-            reviewer: '네이버 스토어 구매 독자 · choi****',
-            rating: 5,
-            date: '2026.05',
-            comment: '스포츠 전기이면서 동시에 가장 실전적인 조직 운영서입니다. 위키 자료실의 비교표가 핵심을 깔끔하게 잡아줍니다.'
+            source: '독자 서평',
+            quote: '퍼포먼스 표준 체크리스트를 팀 회의에 그대로 적용해 보았는데, 결과 압박 대신 실행 디테일에 집중하는 분위기가 만들어졌습니다.'
           }
+        ],
+        socialLinks: [
+          { label: '호라이즌프레스 유튜브', url: 'https://www.youtube.com' },
+          { label: '호라이즌프레스 인스타그램', url: 'https://www.instagram.com' }
         ],
         chapters: [
           {
@@ -727,7 +723,9 @@
                     description:
                       '구단 내 모든 구성원(코치·선수·프런트)에게 동일하게 적용했던 행동 규율 요약입니다.',
                     quoteText:
-                      '1. 연습과 회의 시작 전 철저한 사전 준비\n2. 모든 구성원에 대한 상호 존중과 전문적 태도\n3. 실수 발생 시 감정적 비난 대신 즉각적인 교정 훈련'
+                      '1. 연습과 회의 시작 전 철저한 사전 준비
+2. 모든 구성원에 대한 상호 존중과 전문적 태도
+3. 실수 발생 시 감정적 비난 대신 즉각적인 교정 훈련'
                   }
                 ]
               },
@@ -750,7 +748,8 @@
                     description:
                       '팀 문화와 개인의 준비 태도를 돌아볼 때 다시 읽어볼 만한 핵심 주제 요약입니다.',
                     quoteText:
-                      '“점수는 과정이 제대로 작동할 때 따라오는 결과다.”\n— 준비의 밀도와 기준의 일관성을 점검하는 독서 노트'
+                      '“점수는 과정이 제대로 작동할 때 따라오는 결과다.”
+— 준비의 밀도와 기준의 일관성을 점검하는 독서 노트'
                   }
                 ]
               }
@@ -821,7 +820,7 @@
     }
 
     // =========================================================================
-    // 4. 상태 및 라우팅 (detailTab 및 플립북 뷰어 상태 포함)
+    // 4. 상태 및 라우팅
     // =========================================================================
     const state = {
       view: 'catalog',
@@ -830,18 +829,10 @@
       isComposing: false,
       selectedBookId: archiveBooks[0] ? archiveBooks[0].id : null,
       activeSectionId: null,
-      dataSource: 'default', // 'airtable' | 'default'
-      detailTab: 'preview',  // 'preview' | 'wiki'
-      flipbook: {
-        bookId: null,
-        mode: 'sample',      // 'sample' | 'pdf'
-        pdfDoc: null,
-        pdfName: '',
-        totalPages: 4,
-        currentSpread: 0,    // 0-indexed spread (2 pages per spread)
-        zoom: 1.0,
-        isFullscreen: false
-      }
+      detailTab: 'preview', // 'preview' | 'wiki'
+      previewSpreadIndex: 0,
+      customPdfByBook: {}, // { [bookId]: { name, url } }
+      dataSource: 'default' // 'airtable' | 'default'
     };
 
     function safeUpdateHash(newHash) {
@@ -857,32 +848,19 @@
     function navigateToCatalog() {
       state.view = 'catalog';
       state.activeSectionId = null;
-      state.flipbook.isFullscreen = false;
       safeUpdateHash('#catalog');
       renderApp();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function navigateToBook(bookId, sectionId = null, preferredTab = null) {
+    function navigateToBook(bookId, sectionId = null) {
       const book = archiveBooks.find((b) => b.id === bookId) || archiveBooks[0];
       if (!book) return;
 
       state.view = 'detail';
       state.selectedBookId = book.id;
-
-      // 특정 위키 섹션으로 직접 진입하는 경우 위키 탭으로 전환, 일반 진입 시 기본 'preview'
-      if (preferredTab) {
-        state.detailTab = preferredTab;
-      } else if (sectionId) {
-        state.detailTab = 'wiki';
-      } else {
-        state.detailTab = 'preview';
-      }
-
-      // 도서 변경 시 플립북 초기화
-      if (state.flipbook.bookId !== book.id) {
-        initFlipbookForBook(book);
-      }
+      state.previewSpreadIndex = 0;
+      state.detailTab = sectionId ? 'wiki' : 'preview';
 
       const allSections = book.chapters.flatMap((ch) => ch.sections);
       const firstSectionWithMaterials = allSections.find((sec) => sec.materials && sec.materials.length > 0);
@@ -898,37 +876,65 @@
       renderApp();
 
       if (sectionId) {
-        setTimeout(() => scrollToSection(sectionId, true), 120);
+        setTimeout(() => scrollToSection(sectionId, true), 80);
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     }
 
-    function switchDetailTab(tab) {
-      if (tab !== 'preview' && tab !== 'wiki') return;
+    function setDetailTab(tab) {
       if (state.detailTab === tab) return;
       state.detailTab = tab;
-      if (tab === 'wiki') {
-        state.flipbook.isFullscreen = false;
-      }
       renderApp();
-      if (tab === 'preview' && state.flipbook.mode === 'pdf' && state.flipbook.pdfDoc) {
-        setTimeout(() => renderFlipbookPdfCanvases(), 50);
+    }
+
+    function changePreviewSpread(delta, totalSpreads) {
+      const nextIdx = Math.max(0, Math.min(totalSpreads - 1, state.previewSpreadIndex + delta));
+      if (nextIdx === state.previewSpreadIndex) return;
+      state.previewSpreadIndex = nextIdx;
+      renderApp();
+    }
+
+    function handleCustomPdfUpload(inputEl, bookId) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      if (state.customPdfByBook[bookId] && state.customPdfByBook[bookId].url) {
+        try {
+          URL.revokeObjectURL(state.customPdfByBook[bookId].url);
+        } catch (_e) {}
       }
+      const blobUrl = URL.createObjectURL(file);
+      state.customPdfByBook[bookId] = {
+        name: file.name,
+        url: blobUrl
+      };
+      state.detailTab = 'preview';
+      renderApp();
+      showToast(`미리보기 PDF가 연결되었습니다: ${file.name}`);
+    }
+
+    function clearCustomPdf(bookId) {
+      if (state.customPdfByBook[bookId] && state.customPdfByBook[bookId].url) {
+        try {
+          URL.revokeObjectURL(state.customPdfByBook[bookId].url);
+        } catch (_e) {}
+      }
+      delete state.customPdfByBook[bookId];
+      renderApp();
     }
 
     function scrollToSection(sectionId, smooth = true) {
-      state.activeSectionId = sectionId;
       if (state.detailTab !== 'wiki') {
         state.detailTab = 'wiki';
+        state.activeSectionId = sectionId;
         renderApp();
         setTimeout(() => {
           const el = document.getElementById(`sec-${sectionId}`);
           if (el) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
-          updateActiveNavHighlight(sectionId);
-        }, 120);
+        }, 60);
         return;
       }
+      state.activeSectionId = sectionId;
       const el = document.getElementById(`sec-${sectionId}`);
       if (el) {
         el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
@@ -941,24 +947,24 @@
       if (state.detailTab !== 'wiki') {
         state.detailTab = 'wiki';
         renderApp();
+        setTimeout(() => scrollToMaterialCard(sectionId, matIdx, smooth), 60);
+        return;
       }
 
-      setTimeout(() => {
-        const targetCard = document.getElementById(`mat-${sectionId}-${matIdx}`);
-        const targetSec = document.getElementById(`sec-${sectionId}`);
-        const scrollTarget = targetCard || targetSec;
+      const targetCard = document.getElementById(`mat-${sectionId}-${matIdx}`);
+      const targetSec = document.getElementById(`sec-${sectionId}`);
+      const scrollTarget = targetCard || targetSec;
 
-        if (scrollTarget) {
-          scrollTarget.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
-          if (targetCard) {
-            targetCard.classList.add('ring-2', 'ring-stone-800');
-            setTimeout(() => {
-              targetCard.classList.remove('ring-2', 'ring-stone-800');
-            }, 1400);
-          }
+      if (scrollTarget) {
+        scrollTarget.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+        if (targetCard) {
+          targetCard.classList.add('ring-2', 'ring-stone-800');
+          setTimeout(() => {
+            targetCard.classList.remove('ring-2', 'ring-stone-800');
+          }, 1400);
         }
-        updateActiveNavHighlight(sectionId);
-      }, 80);
+      }
+      updateActiveNavHighlight(sectionId);
     }
 
     function updateActiveNavHighlight(sectionId) {
@@ -997,498 +1003,7 @@
     }
 
     // =========================================================================
-    // 4-B. PDF.js 기반 자체 플립북 미리보기 제어 로직
-    // =========================================================================
-    function getBookSamplePages(book) {
-      if (book && Array.isArray(book.sampleSpreadPages) && book.sampleSpreadPages.length > 0) {
-        return book.sampleSpreadPages;
-      }
-      return [
-        {
-          pageNum: 1,
-          chapterLabel: `${book.category} · 미리보기`,
-          heading: book.title,
-          paragraphs: [
-            book.subtitle || '',
-            book.summary || '호라이즌프레스 출간 도서 미리보기 샘플입니다. 상단 [PDF 파일 열기] 버튼으로 원본 PDF를 불러와 전체 페이지를 넘겨보실 수 있습니다.'
-          ],
-          quote: `“${book.title} — ${book.authors}”`
-        },
-        {
-          pageNum: 2,
-          chapterLabel: '차례 및 구성 안내',
-          heading: '주요 목차 미리보기',
-          paragraphs: (book.chapters || []).map((ch) => `• ${ch.chapterTitle}`),
-          quote: '전체 본문은 네이버 스마트스토어 출간 도서에서 확인하실 수 있습니다.'
-        }
-      ];
-    }
-
-    function initFlipbookForBook(book) {
-      const samplePages = getBookSamplePages(book);
-      state.flipbook = {
-        bookId: book.id,
-        mode: 'sample',
-        pdfDoc: null,
-        pdfName: '',
-        totalPages: samplePages.length,
-        currentSpread: 0,
-        zoom: 1.0,
-        isFullscreen: false
-      };
-
-      if (book.previewPdfUrl && window.pdfjsLib) {
-        loadPdfFromUrl(book.previewPdfUrl, `${book.title} 미리보기.pdf`);
-      }
-    }
-
-    async function loadPdfFromUrl(url, displayName = '미리보기.pdf') {
-      if (!window.pdfjsLib) {
-        showToast('PDF 뷰어 라이브러리를 불러오는 중입니다.');
-        return;
-      }
-      try {
-        const loadingTask = window.pdfjsLib.getDocument(url);
-        const pdfDoc = await loadingTask.promise;
-        state.flipbook.mode = 'pdf';
-        state.flipbook.pdfDoc = pdfDoc;
-        state.flipbook.pdfName = displayName;
-        state.flipbook.totalPages = pdfDoc.numPages;
-        state.flipbook.currentSpread = 0;
-        renderApp();
-        setTimeout(() => renderFlipbookPdfCanvases(), 60);
-      } catch (_err) {
-        showToast('PDF 파일을 불러오지 못해 기본 미리보기를 표시합니다.');
-      }
-    }
-
-    function triggerFlipbookPdfUpload() {
-      const input = document.getElementById('flipbook-pdf-file-input');
-      if (input) input.click();
-    }
-
-    function handleFlipbookPdfFileSelected(event) {
-      const file = event.target && event.target.files && event.target.files[0];
-      if (!file) return;
-      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-        showToast('PDF 형식의 파일만 불러올 수 있습니다.');
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = async function (e) {
-        try {
-          const typedArray = new Uint8Array(e.target.result);
-          const pdfDoc = await window.pdfjsLib.getDocument({ data: typedArray }).promise;
-          state.flipbook.mode = 'pdf';
-          state.flipbook.pdfDoc = pdfDoc;
-          state.flipbook.pdfName = file.name;
-          state.flipbook.totalPages = pdfDoc.numPages;
-          state.flipbook.currentSpread = 0;
-          state.detailTab = 'preview';
-          renderApp();
-          setTimeout(() => renderFlipbookPdfCanvases(), 60);
-          showToast(`'${file.name}' (${pdfDoc.numPages}쪽) 로드 완료`);
-        } catch (_err) {
-          showToast('PDF 파일을 해석하는 중 오류가 발생했습니다.');
-        }
-      };
-      reader.readAsArrayBuffer(file);
-    }
-
-    function getFlipbookTotalSpreads() {
-      const total = Math.max(1, state.flipbook.totalPages || 1);
-      return Math.ceil(total / 2);
-    }
-
-    function flipbookPrevPage() {
-      if (state.flipbook.currentSpread > 0) {
-        state.flipbook.currentSpread -= 1;
-        renderApp();
-        if (state.flipbook.mode === 'pdf') {
-          setTimeout(() => renderFlipbookPdfCanvases(), 40);
-        }
-      }
-    }
-
-    function flipbookNextPage() {
-      const maxSpread = getFlipbookTotalSpreads() - 1;
-      if (state.flipbook.currentSpread < maxSpread) {
-        state.flipbook.currentSpread += 1;
-        renderApp();
-        if (state.flipbook.mode === 'pdf') {
-          setTimeout(() => renderFlipbookPdfCanvases(), 40);
-        }
-      }
-    }
-
-    function flipbookJumpSpread(spreadIdx) {
-      const maxSpread = getFlipbookTotalSpreads() - 1;
-      const clamped = Math.max(0, Math.min(maxSpread, Number(spreadIdx) || 0));
-      state.flipbook.currentSpread = clamped;
-      renderApp();
-      if (state.flipbook.mode === 'pdf') {
-        setTimeout(() => renderFlipbookPdfCanvases(), 40);
-      }
-    }
-
-    function flipbookChangeZoom(delta) {
-      const nextZoom = Math.round(Math.max(0.8, Math.min(1.8, state.flipbook.zoom + delta)) * 10) / 10;
-      state.flipbook.zoom = nextZoom;
-      renderApp();
-      if (state.flipbook.mode === 'pdf') {
-        setTimeout(() => renderFlipbookPdfCanvases(), 40);
-      }
-    }
-
-    function flipbookToggleFullscreen() {
-      state.flipbook.isFullscreen = !state.flipbook.isFullscreen;
-      renderApp();
-      if (state.flipbook.mode === 'pdf') {
-        setTimeout(() => renderFlipbookPdfCanvases(), 50);
-      }
-    }
-
-    async function renderFlipbookPdfCanvases() {
-      if (state.flipbook.mode !== 'pdf' || !state.flipbook.pdfDoc) return;
-      const pdfDoc = state.flipbook.pdfDoc;
-      const leftPageNum = state.flipbook.currentSpread * 2 + 1;
-      const rightPageNum = leftPageNum + 1;
-
-      const leftCanvas = document.getElementById('flipbook-canvas-left');
-      const rightCanvas = document.getElementById('flipbook-canvas-right');
-
-      const renderSinglePdfPage = async (pageNum, canvasEl) => {
-        if (!canvasEl) return;
-        if (pageNum > pdfDoc.numPages) {
-          canvasEl.style.display = 'none';
-          return;
-        }
-        canvasEl.style.display = 'block';
-        try {
-          const page = await pdfDoc.getPage(pageNum);
-          const scale = 1.15 * state.flipbook.zoom;
-          const viewport = page.getViewport({ scale });
-          const context = canvasEl.getContext('2d');
-          canvasEl.height = viewport.height;
-          canvasEl.width = viewport.width;
-          await page.render({ canvasContext: context, viewport }).promise;
-        } catch (_e) {
-          // 렌더링 중단 시 무시
-        }
-      };
-
-      await Promise.all([
-        renderSinglePdfPage(leftPageNum, leftCanvas),
-        renderSinglePdfPage(rightPageNum, rightCanvas)
-      ]);
-    }
-
-    function renderFlipbookSection(book, bookTheme) {
-      const isCollapsed = state.detailTab === 'wiki';
-      const totalSpreads = getFlipbookTotalSpreads();
-      const leftPageNum = state.flipbook.currentSpread * 2 + 1;
-      const rightPageNum = Math.min(state.flipbook.totalPages, leftPageNum + 1);
-      const pageRangeLabel =
-        leftPageNum === rightPageNum
-          ? `${leftPageNum} / ${state.flipbook.totalPages}쪽`
-          : `${leftPageNum}–${rightPageNum} / ${state.flipbook.totalPages}쪽`;
-
-      const storeUrl = escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK));
-      const samplePages = getBookSamplePages(book);
-      const leftSample = samplePages[leftPageNum - 1] || null;
-      const rightSample = samplePages[rightPageNum - 1] && rightPageNum !== leftPageNum ? samplePages[rightPageNum - 1] : null;
-
-      return `
-        <section
-          aria-label="책 미리보기 뷰어"
-          class="bg-white border border-stone-200 rounded-2xl shadow-xs overflow-hidden transition-all duration-300 ${
-            state.flipbook.isFullscreen ? 'flipbook-fullscreen' : ''
-          }"
-        >
-          <!-- 숨겨진 PDF 파일 입력 (5개 제한 없는 무제한 자체 PDF 뷰어) -->
-          <input
-            id="flipbook-pdf-file-input"
-            type="file"
-            accept="application/pdf"
-            class="hidden"
-            onchange="handleFlipbookPdfFileSelected(event)"
-          />
-
-          <!-- (A) 위키 자료실 모드일 때 축소되는 컴팩트 상단 미니 바 -->
-          <div class="${isCollapsed ? 'block' : 'hidden'} px-4 sm:px-5 py-3 bg-[#FAF9F6] border-b border-stone-200/80 transition-all duration-300">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-stone-900 text-white text-[11px] font-serif-kr font-bold shrink-0">
-                  書
-                </span>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold text-stone-900 truncate">${escapeHtml(book.title)} 미리보기</span>
-                    <span class="px-2 py-0.5 rounded bg-white border border-stone-200 text-[11px] font-medium text-stone-600 shrink-0">
-                      ${escapeHtml(pageRangeLabel)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onclick="flipbookPrevPage()"
-                  ${state.flipbook.currentSpread === 0 ? 'disabled' : ''}
-                  class="px-2 py-1 rounded-md border border-stone-300 bg-white text-xs text-stone-700 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
-                  title="이전 페이지"
-                >
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  onclick="flipbookNextPage()"
-                  ${state.flipbook.currentSpread >= totalSpreads - 1 ? 'disabled' : ''}
-                  class="px-2 py-1 rounded-md border border-stone-300 bg-white text-xs text-stone-700 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
-                  title="다음 페이지"
-                >
-                  ›
-                </button>
-                <button
-                  type="button"
-                  onclick="switchDetailTab('preview')"
-                  class="ml-1 px-3 py-1 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors cursor-pointer"
-                >
-                  미리보기 펼치기 ⤢
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- (B) 책 미리보기 모드일 때 펼쳐지는 플립북 뷰어 본체 -->
-          <div class="${isCollapsed ? 'hidden' : 'flex flex-col flex-1'} transition-all duration-300">
-            <!-- 뷰어 상단 툴바 -->
-            <div class="px-4 sm:px-5 py-3 bg-[#FAF9F6] border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="text-xs font-bold text-stone-900">
-                  ${state.flipbook.mode === 'pdf' ? escapeHtml(state.flipbook.pdfName) : `${escapeHtml(book.title)} — 발췌 미리보기`}
-                </span>
-                <span class="px-2 py-0.5 rounded-md bg-white border border-stone-200 text-[11px] font-medium text-stone-600">
-                  ${escapeHtml(pageRangeLabel)}
-                </span>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onclick="triggerFlipbookPdfUpload()"
-                  class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-stone-300 text-stone-700 hover:bg-stone-100 transition-colors cursor-pointer"
-                  title="로컬 PDF 파일 불러오기"
-                >
-                  PDF 불러오기
-                </button>
-                <button
-                  type="button"
-                  onclick="flipbookChangeZoom(-0.1)"
-                  class="px-2 py-1 rounded-lg text-xs font-medium bg-white border border-stone-300 text-stone-700 hover:bg-stone-100 cursor-pointer"
-                  title="축소"
-                >
-                  −
-                </button>
-                <span class="text-[11px] font-medium text-stone-500 px-1">
-                  ${Math.round(state.flipbook.zoom * 100)}%
-                </span>
-                <button
-                  type="button"
-                  onclick="flipbookChangeZoom(0.1)"
-                  class="px-2 py-1 rounded-lg text-xs font-medium bg-white border border-stone-300 text-stone-700 hover:bg-stone-100 cursor-pointer"
-                  title="확대"
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  onclick="flipbookToggleFullscreen()"
-                  class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white border border-stone-300 text-stone-700 hover:bg-stone-100 cursor-pointer"
-                >
-                  ${state.flipbook.isFullscreen ? '전체화면 닫기' : '전체화면'}
-                </button>
-              </div>
-            </div>
-
-            <!-- 플립북 펼침면 스테이지 -->
-            <div class="relative flex-1 bg-stone-100/80 p-4 sm:p-6 overflow-auto flex items-center justify-center min-h-[380px] sm:min-h-[450px]">
-              <!-- 좌측 페이지 넘김 버튼 -->
-              <button
-                type="button"
-                onclick="flipbookPrevPage()"
-                ${state.flipbook.currentSpread === 0 ? 'disabled' : ''}
-                aria-label="이전 펼침면"
-                class="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-white/95 border border-stone-300 text-stone-800 shadow-sm hover:bg-stone-900 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0 mr-3 cursor-pointer"
-              >
-                ‹
-              </button>
-
-              <!-- 2단 책 펼침 컨테이너 -->
-              <div
-                style="transform: scale(${state.flipbook.mode === 'sample' ? state.flipbook.zoom : 1}); transform-origin: top center;"
-                class="w-full max-w-3xl bg-[#FAF9F6] border border-stone-300/90 rounded-xl shadow-md overflow-hidden relative transition-transform duration-200"
-              >
-                <!-- 중앙 책골 음영 (데스크톱 2면 펼침 시) -->
-                <div class="hidden md:block flipbook-spine-shadow absolute inset-y-0 left-1/2 -translate-x-1/2 w-8 pointer-events-none z-10"></div>
-
-                ${
-                  state.flipbook.mode === 'pdf'
-                    ? `
-                  <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-stone-200 bg-white min-h-[360px]">
-                    <div class="p-3 flex items-center justify-center overflow-auto">
-                      <canvas id="flipbook-canvas-left" class="max-w-full h-auto shadow-2xs"></canvas>
-                    </div>
-                    <div class="p-3 flex items-center justify-center overflow-auto">
-                      <canvas id="flipbook-canvas-right" class="max-w-full h-auto shadow-2xs"></canvas>
-                    </div>
-                  </div>
-                `
-                    : `
-                  <div class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-stone-200/90 min-h-[380px]">
-                    <!-- 왼쪽 페이지 -->
-                    <div class="p-6 sm:p-7 flex flex-col justify-between bg-[#FAF9F6]">
-                      ${
-                        leftSample
-                          ? `
-                        <div>
-                          <div class="flex items-center justify-between text-[11px] text-stone-400 pb-3 mb-4 border-b border-stone-200/80">
-                            <span class="truncate">${escapeHtml(leftSample.chapterLabel)}</span>
-                            <span class="font-mono shrink-0 ml-2">p.${leftSample.pageNum}</span>
-                          </div>
-                          <h4 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 leading-snug mb-3.5">
-                            ${escapeHtml(leftSample.heading)}
-                          </h4>
-                          <div class="space-y-3 text-[13px] sm:text-sm text-stone-700 leading-[1.85]">
-                            ${(leftSample.paragraphs || [])
-                              .map((p) => `<p>${escapeHtml(p)}</p>`)
-                              .join('')}
-                          </div>
-                        </div>
-                        ${
-                          leftSample.quote
-                            ? `<div class="mt-5 pt-3.5 border-t border-stone-200/80 font-serif-kr text-xs text-stone-600 leading-relaxed whitespace-pre-line">${escapeHtml(leftSample.quote)}</div>`
-                            : ''
-                        }
-                      `
-                          : ''
-                      }
-                    </div>
-
-                    <!-- 오른쪽 페이지 -->
-                    <div class="p-6 sm:p-7 flex flex-col justify-between bg-[#FAF9F6]">
-                      ${
-                        rightSample
-                          ? `
-                        <div>
-                          <div class="flex items-center justify-between text-[11px] text-stone-400 pb-3 mb-4 border-b border-stone-200/80">
-                            <span class="truncate">${escapeHtml(rightSample.chapterLabel)}</span>
-                            <span class="font-mono shrink-0 ml-2">p.${rightSample.pageNum}</span>
-                          </div>
-                          <h4 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 leading-snug mb-3.5">
-                            ${escapeHtml(rightSample.heading)}
-                          </h4>
-                          <div class="space-y-3 text-[13px] sm:text-sm text-stone-700 leading-[1.85]">
-                            ${(rightSample.paragraphs || [])
-                              .map((p) => `<p>${escapeHtml(p)}</p>`)
-                              .join('')}
-                          </div>
-                        </div>
-                        ${
-                          rightSample.quote
-                            ? `<div class="mt-5 pt-3.5 border-t border-stone-200/80 font-serif-kr text-xs text-stone-600 leading-relaxed whitespace-pre-line">${escapeHtml(rightSample.quote)}</div>`
-                            : ''
-                        }
-                      `
-                          : `
-                        <div class="h-full flex flex-col items-center justify-center text-center py-8 text-stone-400">
-                          <p class="font-serif-kr text-sm text-stone-600 mb-2">미리보기 마지막 페이지입니다</p>
-                          <p class="text-xs leading-relaxed mb-4">전체 본문은 출간 도서에서 이어서 읽으실 수 있습니다.</p>
-                          <a
-                            href="${storeUrl}"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
-                          >
-                            네이버 스마트스토어에서 도서 보기 ↗
-                          </a>
-                        </div>
-                      `
-                      }
-                    </div>
-                  </div>
-                `
-                }
-              </div>
-
-              <!-- 우측 페이지 넘김 버튼 -->
-              <button
-                type="button"
-                onclick="flipbookNextPage()"
-                ${state.flipbook.currentSpread >= totalSpreads - 1 ? 'disabled' : ''}
-                aria-label="다음 펼침면"
-                class="hidden sm:flex items-center justify-center w-9 h-9 rounded-full bg-white/95 border border-stone-300 text-stone-800 shadow-sm hover:bg-stone-900 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0 ml-3 cursor-pointer"
-              >
-                ›
-              </button>
-            </div>
-
-            <!-- 뷰어 하단 네비게이션 및 내장 스마트스토어 구매 링크 -->
-            <div class="px-4 sm:px-5 py-3 bg-white border-t border-stone-200 flex flex-wrap items-center justify-between gap-3">
-              <div class="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onclick="flipbookPrevPage()"
-                  ${state.flipbook.currentSpread === 0 ? 'disabled' : ''}
-                  class="px-2.5 py-1 rounded-lg border border-stone-300 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
-                >
-                  ← 이전
-                </button>
-                <input
-                  type="range"
-                  min="0"
-                  max="${Math.max(0, totalSpreads - 1)}"
-                  value="${state.flipbook.currentSpread}"
-                  onchange="flipbookJumpSpread(this.value)"
-                  aria-label="미리보기 페이지 탐색"
-                  class="w-24 sm:w-32 accent-stone-900 cursor-pointer"
-                />
-                <button
-                  type="button"
-                  onclick="flipbookNextPage()"
-                  ${state.flipbook.currentSpread >= totalSpreads - 1 ? 'disabled' : ''}
-                  class="px-2.5 py-1 rounded-lg border border-stone-300 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-40 cursor-pointer"
-                >
-                  다음 →
-                </button>
-              </div>
-
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  onclick="switchDetailTab('wiki')"
-                  class="px-3 py-1.5 rounded-lg text-xs font-medium border border-stone-300 text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer"
-                >
-                  위키 자료실 보기
-                </button>
-                <a
-                  href="${storeUrl}"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
-                >
-                  스마트스토어에서 구매하기 ↗
-                </a>
-              </div>
-            </div>
-          </div>
-        </section>
-      `;
-    }
-
-    // =========================================================================
-    // 5. 자료 카드 및 모달 (유형 태그 배지 제거 · 책 표지 컬러 연동 · 자유 조합)
+    // 5. 자료 카드 및 모달
     // =========================================================================
     function hasExtraModalContent(mat) {
       const alreadyShownInCard = Boolean(mat.quoteText) || Boolean(mat.chartData);
@@ -1578,7 +1093,7 @@
                 <button
                   type="button"
                   onclick="openMaterialModal('${encodedPayload}')"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold ${bookTheme.primaryBtn} transition-colors cursor-pointer"
                 >
                   자세히 보기
                 </button>
@@ -1688,7 +1203,7 @@
             <button
               type="button"
               onclick="document.getElementById('material-modal')?.remove()"
-              class="px-4 py-2 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+              class="px-4 py-2 rounded-lg text-xs font-semibold ${bookTheme.primaryBtn} cursor-pointer"
             >
               닫기
             </button>
@@ -1731,7 +1246,7 @@
     }
 
     // =========================================================================
-    // 6. 카탈로그 화면 (원본 2열 카드 형식 그대로 유지)
+    // 6. 카탈로그 화면
     // =========================================================================
     function getFilteredBooks() {
       const q = state.searchQuery.trim().toLowerCase();
@@ -1984,74 +1499,279 @@
     }
 
     // =========================================================================
-    // 7. 상세 화면 (좌측 표지 + 토글 연동 차례, 우측 토글 + 축소형 플립북 + 하단 리뷰/SNS)
+    // 7. 상세 화면 (좌측 표지 + 모드 토글 연동 + 축소형 플립북 + 하단 리뷰/SNS)
     // =========================================================================
-    function renderReaderReviewsAndLinksCard(book) {
-      const reviews = Array.isArray(book.reviews) && book.reviews.length > 0
-        ? book.reviews
+    function renderFlipbookSection(book, bookTheme) {
+      const isMini = state.detailTab === 'wiki';
+      const customPdf = state.customPdfByBook[book.id] || null;
+      const pdfUrl = customPdf ? customPdf.url : sanitizeUrl(book.previewPdfUrl || '', '');
+      const storeUrl = escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK));
+
+      if (isMini) {
+        return `
+          <section class="bg-white border border-stone-200/90 rounded-2xl px-4 py-3 shadow-xs transition-all duration-300 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-2 h-2 rounded-full shrink-0 ${bookTheme.dotColor}"></span>
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-stone-900 truncate">
+                  책 미리보기 · ${escapeHtml(book.title)}
+                </p>
+                <p class="text-[11px] text-stone-500 truncate">
+                  ${customPdf ? `연결된 PDF: ${escapeHtml(customPdf.name)}` : '본문 발췌 플립북이 축소되어 있습니다.'}
+                </p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onclick="setDetailTab('preview')"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold ${bookTheme.primaryBtn} transition-colors cursor-pointer"
+              >
+                미리보기 펼치기 ↕
+              </button>
+              <a
+                href="${storeUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+              >
+                도서 구매 ↗
+              </a>
+            </div>
+          </section>
+        `;
+      }
+
+      if (pdfUrl) {
+        return `
+          <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
+                <h2 class="text-sm font-bold text-stone-900">도서 미리보기 (PDF 뷰어)</h2>
+                ${customPdf ? `<span class="text-[11px] text-stone-500">(${escapeHtml(customPdf.name)})</span>` : ''}
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="px-3 py-1.5 rounded-lg text-xs font-medium border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer">
+                  다른 PDF 열기
+                  <input type="file" accept="application/pdf" class="hidden" onchange="handleCustomPdfUpload(this, '${escapeHtml(book.id)}')" />
+                </label>
+                ${
+                  customPdf
+                    ? `<button type="button" onclick="clearCustomPdf('${escapeHtml(book.id)}')" class="px-2.5 py-1.5 rounded-lg text-xs text-stone-500 hover:text-stone-900 cursor-pointer">초기화</button>`
+                    : ''
+                }
+              </div>
+            </div>
+
+            <div class="w-full h-[540px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
+              <iframe src="${escapeHtml(pdfUrl)}#toolbar=1&navpanes=0" title="${escapeHtml(book.title)} 미리보기 PDF" class="w-full h-full border-0"></iframe>
+            </div>
+
+            <div class="pt-2 flex flex-wrap items-center justify-between gap-3">
+              <p class="text-xs text-stone-500">전체 내용은 호라이즌프레스 공식 스토어에서 만나보실 수 있습니다.</p>
+              <a
+                href="${storeUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-4 py-2 rounded-xl text-xs font-semibold ${bookTheme.primaryBtn} transition-colors"
+              >
+                네이버 스마트스토어에서 도서 구매 ↗
+              </a>
+            </div>
+          </section>
+        `;
+      }
+
+      const pages = Array.isArray(book.previewPages) && book.previewPages.length > 0
+        ? book.previewPages
         : [
             {
-              reviewer: '호라이즌프레스 독자 리뷰',
-              rating: 5,
-              date: book.releaseDate || '',
-              comment: '책의 핵심 맥락을 보충 자료와 함께 입체적으로 읽을 수 있어 깊이 있는 독서 경험이 됩니다.'
+              pageNum: 1,
+              label: '미리보기',
+              heading: book.title,
+              body: book.summary || '본문 미리보기 페이지입니다.'
             }
           ];
-
-      const youtubeUrl = sanitizeUrl(book.youtubeUrl || DEFAULT_YOUTUBE_URL, DEFAULT_YOUTUBE_URL);
-      const instagramUrl = sanitizeUrl(book.instagramUrl || DEFAULT_INSTAGRAM_URL, DEFAULT_INSTAGRAM_URL);
+      const spreads = [];
+      for (let i = 0; i < pages.length; i += 2) {
+        spreads.push([pages[i], pages[i + 1] || null]);
+      }
+      const totalSpreads = spreads.length;
+      const safeSpreadIdx = Math.max(0, Math.min(totalSpreads - 1, state.previewSpreadIndex));
+      const [leftPage, rightPage] = spreads[safeSpreadIdx];
 
       return `
-        <section aria-label="독자 리뷰 및 채널 링크" class="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-stone-100">
-            <div>
-              <h3 class="text-sm font-bold text-stone-900">독자 리뷰 &amp; 채널 아카이브</h3>
-              <p class="text-xs text-stone-500 mt-0.5">출간 도서 서평과 호라이즌프레스 공식 영상·소식 채널</p>
+        <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
+              <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
+              <span class="text-xs text-stone-400">펼침면 ${safeSpreadIdx + 1} / ${totalSpreads}</span>
             </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <a
-                href="${escapeHtml(youtubeUrl)}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors"
-              >
-                <span class="w-1.5 h-1.5 rounded-full bg-red-600"></span>
-                YouTube ↗
-              </a>
-              <a
-                href="${escapeHtml(instagramUrl)}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-100 transition-colors"
-              >
-                <span class="w-1.5 h-1.5 rounded-full bg-stone-800"></span>
-                Instagram ↗
-              </a>
-            </div>
+            <label class="px-3 py-1.5 rounded-lg text-xs font-medium border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer">
+              PDF 파일 직접 불러오기
+              <input type="file" accept="application/pdf" class="hidden" onchange="handleCustomPdfUpload(this, '${escapeHtml(book.id)}')" />
+            </label>
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            ${reviews
-              .map((rev) => {
-                const stars = '★'.repeat(Math.max(1, Math.min(5, Number(rev.rating) || 5)));
-                return `
-                  <div class="bg-[#FAF9F6] border border-stone-200/80 rounded-xl p-4 flex flex-col justify-between gap-2.5">
-                    <p class="text-xs sm:text-[13px] text-stone-700 leading-relaxed">
-                      “${escapeHtml(rev.comment)}”
-                    </p>
-                    <div class="flex items-center justify-between text-[11px] text-stone-500 pt-2 border-t border-stone-200/60">
-                      <span class="font-medium text-stone-700">${escapeHtml(rev.reviewer)}</span>
-                      <span class="flex items-center gap-1.5">
-                        <span class="text-stone-800 tracking-tighter">${stars}</span>
-                        ${rev.date ? `<span>· ${escapeHtml(rev.date)}</span>` : ''}
-                      </span>
-                    </div>
+          <div class="flipbook-stage">
+            <div class="flipbook-spread grid grid-cols-1 md:grid-cols-2 rounded-2xl border border-stone-200/90 bg-[#FAF9F6] overflow-hidden shadow-inner min-h-[340px]">
+              <div class="p-6 sm:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-200/80 bg-[#FAF9F6]">
+                <div>
+                  <div class="flex items-center justify-between text-[11px] text-stone-400 mb-4">
+                    <span>${escapeHtml(book.title)}</span>
+                    <span class="font-semibold ${bookTheme.accentText}">${escapeHtml(leftPage.label || `p.${leftPage.pageNum}`)}</span>
                   </div>
-                `;
-              })
-              .join('')}
+                  <h3 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 leading-snug mb-3">
+                    ${escapeHtml(leftPage.heading)}
+                  </h3>
+                  <p class="font-serif-kr text-[13.5px] sm:text-sm text-stone-700 leading-[1.9] whitespace-pre-line">
+                    ${escapeHtml(leftPage.body)}
+                  </p>
+                </div>
+                <div class="pt-6 text-[11px] text-stone-400 flex items-center justify-between">
+                  <span>Horizon Press</span>
+                  <span>${leftPage.pageNum}</span>
+                </div>
+              </div>
+
+              <div class="p-6 sm:p-8 flex flex-col justify-between bg-white/75">
+                ${
+                  rightPage
+                    ? `
+                  <div>
+                    <div class="flex items-center justify-between text-[11px] text-stone-400 mb-4">
+                      <span>${escapeHtml(book.category)}</span>
+                      <span class="font-semibold ${bookTheme.accentText}">${escapeHtml(rightPage.label || `p.${rightPage.pageNum}`)}</span>
+                    </div>
+                    <h3 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 leading-snug mb-3">
+                      ${escapeHtml(rightPage.heading)}
+                    </h3>
+                    <p class="font-serif-kr text-[13.5px] sm:text-sm text-stone-700 leading-[1.9] whitespace-pre-line">
+                      ${escapeHtml(rightPage.body)}
+                    </p>
+                  </div>
+                  <div class="pt-6 text-[11px] text-stone-400 flex items-center justify-between">
+                    <span>${rightPage.pageNum}</span>
+                    <span>${escapeHtml(book.pubDate)}</span>
+                  </div>
+                `
+                    : `
+                  <div class="h-full flex flex-col items-center justify-center text-center py-8">
+                    <p class="font-serif-kr text-sm font-bold text-stone-900 mb-1.5">미리보기 발췌 끝</p>
+                    <p class="text-xs text-stone-500 mb-4">전체 본문과 도표는 도서에서 확인하실 수 있습니다.</p>
+                    <a
+                      href="${storeUrl}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="px-4 py-2 rounded-xl text-xs font-semibold ${bookTheme.primaryBtn} transition-colors"
+                    >
+                      도서 구매하기 ↗
+                    </a>
+                  </div>
+                `
+                }
+              </div>
+            </div>
           </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                onclick="changePreviewSpread(-1, ${totalSpreads})"
+                ${safeSpreadIdx === 0 ? 'disabled' : ''}
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+              >
+                ← 이전 장
+              </button>
+              <button
+                type="button"
+                onclick="changePreviewSpread(1, ${totalSpreads})"
+                ${safeSpreadIdx >= totalSpreads - 1 ? 'disabled' : ''}
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+              >
+                다음 장 →
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                onclick="setDetailTab('wiki')"
+                class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+              >
+                위키 자료실 보기 →
+              </button>
+              <a
+                href="${storeUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-4 py-2 rounded-xl text-xs font-semibold ${bookTheme.primaryBtn} transition-colors"
+              >
+                스마트스토어 구매 ↗
+              </a>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    function renderReviewsAndSocialSection(book, bookTheme) {
+      const reviews = Array.isArray(book.readerReviews) ? book.readerReviews : [];
+      const socials = Array.isArray(book.socialLinks) && book.socialLinks.length > 0
+        ? book.socialLinks
+        : [
+            { label: '호라이즌프레스 유튜브', url: 'https://www.youtube.com' },
+            { label: '호라이즌프레스 인스타그램', url: 'https://www.instagram.com' }
+          ];
+
+      return `
+        <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
+              <h2 class="text-sm font-bold text-stone-900">독자 리뷰 및 공식 채널</h2>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${socials
+                .map(
+                  (item) => `
+                <a
+                  href="${escapeHtml(sanitizeUrl(item.url, '#'))}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                >
+                  ${escapeHtml(item.label)} ↗
+                </a>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
+
+          ${
+            reviews.length > 0
+              ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${reviews
+                .map(
+                  (rev) => `
+                <div class="rounded-xl bg-[#FAF9F6] border border-stone-200/80 p-4 flex flex-col justify-between gap-3">
+                  <p class="font-serif-kr text-[13.5px] text-stone-800 leading-relaxed">
+                    “${escapeHtml(rev.quote)}”
+                  </p>
+                  <span class="text-[11px] font-medium text-stone-500">${escapeHtml(rev.source || '독자 리뷰')}</span>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          `
+              : ''
+          }
         </section>
       `;
     }
@@ -2060,13 +1780,9 @@
       const book = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
       if (!book) return renderCatalogView();
 
-      if (state.flipbook.bookId !== book.id) {
-        initFlipbookForBook(book);
-      }
-
       detectBookThemeFromCover(book);
       const bookTheme = resolveBookTheme(book);
-      const isWikiTab = state.detailTab === 'wiki';
+      const isWikiMode = state.detailTab === 'wiki';
 
       const allMaterialsFlat = book.chapters.flatMap((ch) =>
         ch.sections.flatMap((sec) =>
@@ -2109,7 +1825,7 @@
                 href="${escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK))}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-700 text-white hover:bg-stone-800"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold ${bookTheme.primaryBtn} transition-colors"
               >
                 도서 구매 ↗
               </a>
@@ -2119,7 +1835,7 @@
 
         <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <aside class="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
-            <!-- 1) 좌측 상단 도서 기본 정보 카드 (정보 위에 책 표지 이미지 배치 · 소개글 생략) -->
+            <!-- 고정 도서 기본 정보 카드 (상단 책 표지 이미지 포함) -->
             <div class="bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-4">
               <div>
                 ${renderBookCover(book, 'detail')}
@@ -2127,7 +1843,7 @@
 
               <div>
                 <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
-                  <span class="font-medium">${escapeHtml(book.category)}</span>
+                  <span class="font-medium ${bookTheme.accentText}">${escapeHtml(book.category)}</span>
                   <span>${escapeHtml(book.pubDate)}</span>
                 </div>
                 <h1 class="font-serif-kr text-xl font-bold text-stone-900 mt-1">${escapeHtml(book.title)}</h1>
@@ -2147,19 +1863,17 @@
               </div>
             </div>
 
-            <!-- 2) 토글 선택 시에만 펼쳐지는 차례 및 자료 인덱스 ('위키 자료실' 선택 시 확장) -->
-            <div
-              class="transition-all duration-300 overflow-hidden ${
-                isWikiTab ? 'max-h-[2400px] opacity-100' : 'max-h-0 opacity-0 pointer-events-none !mt-0'
-              }"
-            >
-              <nav aria-label="차례 및 자료 인덱스" class="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs">
+            <!-- 전체 차례 및 보충 자료 인덱스 (위키 자료실 토글 선택 시 펼쳐짐) -->
+            ${
+              isWikiMode
+                ? `
+              <nav aria-label="차례 및 자료 인덱스" class="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs transition-all duration-300">
                 <div class="flex items-center justify-between gap-2 px-2 mb-3">
                   <p class="text-xs font-bold uppercase tracking-wider text-stone-700">
                     차례 및 자료 인덱스
                   </p>
                   <span class="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500">
-                    <span class="w-1.5 h-1.5 rounded-full bg-stone-700"></span>
+                    <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
                     자료 보충
                   </span>
                 </div>
@@ -2259,101 +1973,95 @@
                     .join('')}
                 </div>
               </nav>
-            </div>
+            `
+                : ''
+            }
           </aside>
 
           <main class="lg:col-span-8 space-y-6">
-            <!-- 3) 우측 상단 뷰 전환 토글 (책 미리보기 vs 위키 자료실) -->
-            <div class="bg-white border border-stone-200 rounded-2xl p-2 shadow-xs flex items-center justify-between gap-2">
-              <div role="tablist" aria-label="도서 보기 전환" class="grid grid-cols-2 gap-1.5 w-full sm:w-auto">
+            <!-- 우측 상단 뷰 전환 토글 (책 미리보기 / 위키 자료실) -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-white border border-stone-200/90 rounded-2xl px-4 py-3 shadow-xs">
+              <div class="inline-flex items-center p-1 rounded-xl bg-stone-100 border border-stone-200/80">
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected="${!isWikiTab}"
-                  onclick="switchDetailTab('preview')"
-                  class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
-                    !isWikiTab
-                      ? 'bg-stone-900 text-white shadow-2xs'
-                      : 'text-stone-600 hover:text-stone-950 hover:bg-stone-100'
+                  onclick="setDetailTab('preview')"
+                  class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    !isWikiMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
                   }"
                 >
                   책 미리보기
                 </button>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected="${isWikiTab}"
-                  onclick="switchDetailTab('wiki')"
-                  class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                    isWikiTab
-                      ? 'bg-stone-900 text-white shadow-2xs'
-                      : 'text-stone-600 hover:text-stone-950 hover:bg-stone-100'
+                  onclick="setDetailTab('wiki')"
+                  class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    isWikiMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
                   }"
                 >
-                  <span>위키 자료실</span>
-                  <span class="px-1.5 py-0.2 rounded-full text-[10px] ${
-                    isWikiTab ? 'bg-white/20 text-white' : 'bg-stone-200 text-stone-700'
-                  }">
-                    ${getTotalMaterialCount(book)}
-                  </span>
+                  위키 자료실 (${getTotalMaterialCount(book)})
                 </button>
               </div>
-
-              <span class="hidden md:inline-block text-xs text-stone-400 pr-2">
-                ${isWikiTab ? '좌측 차례와 연동된 장별 보충 자료' : '원고 발췌 및 PDF 페이지 넘김 미리보기'}
+              <span class="text-xs text-stone-500">
+                ${isWikiMode ? '좌측 차례에서 구간별 보충 자료를 선택하세요.' : '본문 발췌를 넘겨보거나 위키 자료실로 전환할 수 있습니다.'}
               </span>
             </div>
 
-            <!-- 4) 우측 미리보기 섹션 (위키 자료실 선택 시 상단 미니 바로 축소) -->
+            <!-- 도서 미리보기 뷰어 (위키 자료실 선택 시 상단 미니 바로 축소) -->
             ${renderFlipbookSection(book, bookTheme)}
 
-            <!-- 기존 위키 자료실 본문 영역 (미리보기 모드에서는 하단 보조 영역, 위키 모드에서는 메인 포커스) -->
-            <div class="space-y-8 ${!isWikiTab ? 'pt-2' : ''}">
-              ${book.chapters
-                .map((ch) => {
-                  const sectionsHtml = ch.sections
-                    .map((sec) => {
-                      const visibleMaterials = Array.isArray(sec.materials) ? sec.materials : [];
+            <!-- 위키 자료실 본문 (위키 자료실 탭 활성화 시 표시) -->
+            ${
+              isWikiMode
+                ? `
+              <div class="space-y-8 pt-2">
+                ${book.chapters
+                  .map((ch) => {
+                    const sectionsHtml = ch.sections
+                      .map((sec) => {
+                        const visibleMaterials = Array.isArray(sec.materials) ? sec.materials : [];
 
-                      if (visibleMaterials.length === 0) return '';
+                        if (visibleMaterials.length === 0) return '';
 
-                      return `
-                        <div id="sec-${sec.id}" class="scroll-mt-24 space-y-3">
-                          <div class="flex flex-wrap items-center justify-between gap-2 bg-stone-100/80 px-4 py-2.5 rounded-xl border border-stone-200/70">
-                            <div class="flex items-center gap-2">
-                              <h3 class="text-sm font-bold text-stone-900">${escapeHtml(sec.title)}</h3>
-                              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-stone-200 text-stone-600">
-                                자료 ${visibleMaterials.length}건
-                              </span>
+                        return `
+                          <div id="sec-${sec.id}" class="scroll-mt-24 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2 bg-stone-100/80 px-4 py-2.5 rounded-xl border border-stone-200/70">
+                              <div class="flex items-center gap-2">
+                                <h3 class="text-sm font-bold text-stone-900">${escapeHtml(sec.title)}</h3>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-stone-200 text-stone-600">
+                                  자료 ${visibleMaterials.length}건
+                                </span>
+                              </div>
+                              <span class="text-xs font-medium text-stone-500">차례 구간 ${escapeHtml(sec.pageRange)}</span>
                             </div>
-                            <span class="text-xs font-medium text-stone-500">차례 구간 ${escapeHtml(sec.pageRange)}</span>
+                            <div class="space-y-3">
+                              ${visibleMaterials
+                                .map((mat, matIdx) => renderMaterialItem(mat, book.id, sec.id, matIdx, bookTheme))
+                                .join('')}
+                            </div>
                           </div>
-                          <div class="space-y-3">
-                            ${visibleMaterials
-                              .map((mat, matIdx) => renderMaterialItem(mat, book.id, sec.id, matIdx, bookTheme))
-                              .join('')}
-                          </div>
+                        `;
+                      })
+                      .join('');
+
+                    if (!sectionsHtml.trim()) return '';
+
+                    return `
+                      <section class="space-y-6">
+                        <div class="border-b border-stone-200 pb-2">
+                          <h2 class="text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
                         </div>
-                      `;
-                    })
-                    .join('');
+                        ${sectionsHtml}
+                      </section>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            `
+                : ''
+            }
 
-                  if (!sectionsHtml.trim()) return '';
-
-                  return `
-                    <section class="space-y-6">
-                      <div class="border-b border-stone-200 pb-2">
-                        <h2 class="text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
-                      </div>
-                      ${sectionsHtml}
-                    </section>
-                  `;
-                })
-                .join('')}
-            </div>
-
-            <!-- 5) 우측 하단 독자 리뷰 및 유튜브/인스타 링크 섹션 -->
-            ${renderReaderReviewsAndLinksCard(book)}
+            <!-- 독자 리뷰 및 유튜브/인스타그램 링크 섹션 -->
+            ${renderReviewsAndSocialSection(book, bookTheme)}
           </main>
         </div>
       `;
@@ -2425,7 +2133,7 @@
         </div>
       `;
 
-      if (state.view === 'detail' && state.activeSectionId) {
+      if (state.view === 'detail' && state.activeSectionId && state.detailTab === 'wiki') {
         updateActiveNavHighlight(state.activeSectionId);
       }
     }
@@ -2433,6 +2141,14 @@
     // =========================================================================
     // 9. Airtable 보안 중계 API 연동 및 초기화
     // =========================================================================
+    function normalizeRemoteBook(rawBook) {
+      if (!rawBook || typeof rawBook !== 'object') return rawBook;
+      return {
+        ...rawBook,
+        coverImage: extractCoverImageUrl(rawBook.coverImage)
+      };
+    }
+
     async function loadRemoteAirtableArchive() {
       try {
         const res = await fetch(ARCHIVE_API_ENDPOINT, {
@@ -2443,7 +2159,7 @@
 
         const payload = await res.json();
         if (payload && Array.isArray(payload.books) && payload.books.length > 0) {
-          archiveBooks = payload.books;
+          archiveBooks = payload.books.map(normalizeRemoteBook);
           state.dataSource = 'airtable';
 
           const exists = archiveBooks.some((b) => b.id === state.selectedBookId);
