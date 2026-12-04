@@ -115,13 +115,13 @@
     const BOOK_THEME_PALETTES = {
       black: {
         name: 'black',
-        badgeBg: 'bg-zinc-900 text-stone-100 border-zinc-800',
-        pageTag: 'bg-zinc-900 text-white border-zinc-900',
+        badgeBg: 'bg-zinc-900/10 text-zinc-900 border-zinc-900/15',
+        pageTag: 'bg-zinc-900/10 text-zinc-900 border-transparent',
         dotColor: 'bg-zinc-900',
         quoteBg: 'bg-stone-100/80 border-stone-300/90 border-l-zinc-900',
         quoteMark: 'text-zinc-400',
         memoBg: 'bg-zinc-50/90 border-zinc-200 border-l-zinc-700',
-        activeBorder: 'border-zinc-900 bg-stone-100/70 text-stone-950 font-semibold',
+        activeBorder: 'border-zinc-900 bg-zinc-900/[0.06] text-stone-950 font-semibold',
         activeBadge: 'bg-zinc-900 text-white',
         primaryBtn: 'bg-zinc-900 text-white hover:bg-zinc-800',
         toggleActive: 'bg-zinc-900 text-white shadow-xs',
@@ -130,13 +130,13 @@
       },
       red: {
         name: 'red',
-        badgeBg: 'bg-[#7C231D]/10 text-[#7C231D] border-[#7C231D]/25',
-        pageTag: 'bg-[#7C231D]/10 text-[#7C231D] border-[#7C231D]/30',
+        badgeBg: 'bg-[#7C231D]/12 text-[#7C231D] border-[#7C231D]/15',
+        pageTag: 'bg-[#7C231D]/12 text-[#7C231D] border-transparent',
         dotColor: 'bg-[#7C231D]',
         quoteBg: 'bg-rose-50/55 border-rose-200/80 border-l-[#7C231D]',
         quoteMark: 'text-[#7C231D]/45',
         memoBg: 'bg-red-50/45 border-red-200/70 border-l-[#991B1B]',
-        activeBorder: 'border-[#7C231D] bg-rose-50/50 text-stone-950 font-semibold',
+        activeBorder: 'border-[#7C231D] bg-[#7C231D]/[0.07] text-stone-950 font-semibold',
         activeBadge: 'bg-[#7C231D] text-white',
         primaryBtn: 'bg-[#7C231D] text-white hover:bg-[#641B16]',
         toggleActive: 'bg-[#7C231D] text-white shadow-xs',
@@ -145,13 +145,13 @@
       },
       gold: {
         name: 'gold',
-        badgeBg: 'bg-amber-50 text-amber-900 border-amber-300/80',
-        pageTag: 'bg-amber-50 text-amber-900 border-amber-300',
+        badgeBg: 'bg-amber-700/12 text-amber-900 border-amber-700/15',
+        pageTag: 'bg-amber-700/12 text-amber-900 border-transparent',
         dotColor: 'bg-amber-600',
         quoteBg: 'bg-amber-50/50 border-amber-200/80 border-l-amber-600',
         quoteMark: 'text-amber-500/60',
         memoBg: 'bg-yellow-50/50 border-amber-200/70 border-l-amber-500',
-        activeBorder: 'border-amber-700 bg-amber-50/55 text-stone-950 font-semibold',
+        activeBorder: 'border-amber-700 bg-amber-700/[0.08] text-stone-950 font-semibold',
         activeBadge: 'bg-amber-700 text-white',
         primaryBtn: 'bg-amber-800 text-white hover:bg-amber-900',
         toggleActive: 'bg-amber-800 text-white shadow-xs',
@@ -160,13 +160,13 @@
       },
       green: {
         name: 'green',
-        badgeBg: 'bg-emerald-900/10 text-emerald-900 border-emerald-800/25',
-        pageTag: 'bg-emerald-900/10 text-emerald-900 border-emerald-800/30',
+        badgeBg: 'bg-emerald-800/12 text-emerald-900 border-emerald-800/15',
+        pageTag: 'bg-emerald-800/12 text-emerald-900 border-transparent',
         dotColor: 'bg-emerald-800',
         quoteBg: 'bg-emerald-50/55 border-emerald-200/80 border-l-emerald-800',
         quoteMark: 'text-emerald-700/45',
         memoBg: 'bg-emerald-50/45 border-emerald-200/70 border-l-emerald-900',
-        activeBorder: 'border-emerald-800 bg-emerald-50/55 text-stone-950 font-semibold',
+        activeBorder: 'border-emerald-800 bg-emerald-800/[0.07] text-stone-950 font-semibold',
         activeBadge: 'bg-emerald-800 text-white',
         primaryBtn: 'bg-emerald-800 text-white hover:bg-emerald-900',
         toggleActive: 'bg-emerald-800 text-white shadow-xs',
@@ -998,7 +998,7 @@
         const badge = btn.querySelector('[data-toc-badge]');
         if (badge) {
           badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold ' + (
-            isCurrent ? theme.activeBadge : 'bg-stone-200/80 text-stone-700'
+            isCurrent ? theme.activeBadge : `${bookTheme.badgeBg} border`
           );
         }
       });
@@ -1342,7 +1342,7 @@
                     <div class="mt-4 pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500">
                       <span class="font-bold tracking-wide text-stone-600">위키 자료 하이라이트</span>
                       <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${bookTheme.activeBadge} shadow-2xs">
-                        <span class="w-1.5 h-1.5 rounded-full bg-white/80"></span>
+                        <span class="w-1.5 h-1.5 rounded-full bg-white/85"></span>
                         자료 총 ${totalCount}건
                       </span>
                     </div>
@@ -1901,7 +1901,7 @@
                                       ? `<span data-toc-badge class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                                           active
                                             ? bookTheme.activeBadge
-                                            : 'bg-stone-200/80 text-stone-700'
+                                            : `${bookTheme.badgeBg} border`
                                         }">${matCount}건</span>`
                                       : ''
                                   }
@@ -2001,11 +2001,11 @@
                               <div class="flex items-center gap-2.5 min-w-0">
                                 <span class="w-2 h-2 rounded-full shrink-0 ${bookTheme.dotColor}"></span>
                                 <h3 class="text-sm sm:text-[15px] font-bold text-stone-900 leading-snug">${escapeHtml(sec.title)}</h3>
-                                <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold ${bookTheme.activeBadge}">
+                                <span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${bookTheme.activeBadge}">
                                   자료 ${visibleMaterials.length}건
                                 </span>
                               </div>
-                              <span class="shrink-0 px-2.5 py-0.5 rounded-md text-xs font-semibold border ${bookTheme.pageTag}">차례 구간 ${escapeHtml(sec.pageRange)}</span>
+                              <span class="shrink-0 text-xs font-medium text-stone-500">차례 구간 ${escapeHtml(sec.pageRange)}</span>
                             </div>
                             <div class="space-y-3.5">
                               ${visibleMaterials
