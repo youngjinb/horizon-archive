@@ -60,7 +60,6 @@
     }
 
     .heyzine-spine-overlay {
-      position: pointer-events;
       pointer-events: none;
       position: absolute;
       top: 0;
@@ -77,6 +76,12 @@
         rgba(17, 17, 17, 0.08) 68%,
         rgba(17, 17, 17, 0) 100%
       );
+    }
+
+    @media (max-width: 639px) {
+      .heyzine-spine-overlay {
+        display: none;
+      }
     }
 
     .stf__parent {
@@ -1194,10 +1199,10 @@
       if (state.detailTab !== 'wiki') {
         state.detailTab = 'wiki';
         state.activeSectionId = sectionId;
-      const secBtn = document.querySelector(`[data-nav-section="${sectionId}"]`);
-      const parentChapBtn = secBtn ? secBtn.closest('div')?.querySelector('[data-nav-chapter]') : null;
-      if (parentChapBtn) state.activeChapterId = parentChapBtn.getAttribute('data-nav-chapter');
-      syncChapterActiveIndicators();
+        const secBtn = document.querySelector(`[data-nav-section="${sectionId}"]`);
+        const parentChapBtn = secBtn ? secBtn.closest('div')?.querySelector('[data-nav-chapter]') : null;
+        if (parentChapBtn) state.activeChapterId = parentChapBtn.getAttribute('data-nav-chapter');
+        syncChapterActiveIndicators();
         renderApp();
         setTimeout(() => {
           const el = document.getElementById(`sec-${sectionId}`);
@@ -1455,7 +1460,7 @@
           class="group/matcard bg-white border border-stone-200/90 rounded-xl p-5 shadow-xs hover:border-stone-900/45 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <div class="flex items-center">
+            <div class="flex items-center pl-[14px]">
               ${
                 mat.page
                   ? `<span class="py-0.5 rounded-md text-xs font-semibold ${bookTheme.pageTag}">${escapeHtml(mat.page)}</span>`
@@ -1477,7 +1482,7 @@
           </h4>
           ${
             mat.description
-              ? `<p class="text-sm text-stone-600 leading-relaxed mb-4 whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>`
+              ? `<p class="pl-[14px] text-sm text-stone-600 leading-relaxed mb-4 whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>`
               : ''
           }
 
@@ -1536,7 +1541,7 @@
                 const encTitle = escapeHtml(`${mat.title || '자료'} (1)`);
 
                 return `
-                  <div class="mb-3.5">
+                  <div class="mb-3.5 pl-[14px]">
                     <img
                       src="${escapeHtml(imgSrc)}"
                       alt="${encTitle}"
@@ -1550,7 +1555,7 @@
               }
 
               return `
-                <div class="mb-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div class="mb-3.5 pl-[14px] grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   ${matImages
                     .map((rawImg, imgIdx) => {
                       const imgSrc =
@@ -1586,7 +1591,7 @@
           ${
             showDetailBtn || safeExtUrl
               ? `
-            <div class="flex flex-wrap items-center gap-2.5">
+            <div class="pl-[14px] flex flex-wrap items-center gap-2.5">
               ${
                 safeExtUrl
                   ? `
@@ -2284,7 +2289,9 @@
       const PageFlipCtor = window.St && window.St.PageFlip ? window.St.PageFlip : window.PageFlip;
       if (!mountEl || !PageFlipCtor) return;
 
-      const cacheKey = getPdfFlipCacheKey(bookId, pdfUrl);
+      const isMobileViewport = (window.innerWidth || 760) < 640;
+      const modeSuffix = isMobileViewport ? 'mobile' : 'desktop';
+      const cacheKey = `${getPdfFlipCacheKey(bookId, pdfUrl)}::${modeSuffix}`;
       if (ST_PAGE_FLIP_INSTANCE && ST_PAGE_FLIP_MOUNTED_KEY === cacheKey && mountEl.children.length > 0) {
         return;
       }
@@ -2292,10 +2299,15 @@
       destroyStPageFlip();
       mountEl.innerHTML = '';
 
-      const hostWidth = mountEl.parentElement ? mountEl.parentElement.clientWidth : 760;
-      const singlePageWidth = Math.max(260, Math.min(480, Math.floor((Math.min(hostWidth, 960) - 24) / 2)));
+      const shellEl = document.getElementById('heyzine-book-shell');
+      const hostWidth = shellEl ? shellEl.clientWidth : (mountEl.parentElement ? mountEl.parentElement.clientWidth : 760);
+      const singlePageWidth = isMobileViewport
+        ? Math.max(240, Math.min(380, hostWidth - 24))
+        : Math.max(260, Math.min(480, Math.floor((Math.min(hostWidth, 960) - 24) / 2)));
       const avgRatio = pages[0] && pages[0].aspectRatio ? pages[0].aspectRatio : 1.38;
-      const singlePageHeight = Math.max(360, Math.min(660, Math.round(singlePageWidth * avgRatio)));
+      const singlePageHeight = isMobileViewport
+        ? Math.max(330, Math.min(540, Math.round(singlePageWidth * avgRatio)))
+        : Math.max(360, Math.min(660, Math.round(singlePageWidth * avgRatio)));
 
       const pageNodes = pages.map((p, idx) => {
         const pageDiv = document.createElement('div');
@@ -2322,15 +2334,15 @@
           width: singlePageWidth,
           height: singlePageHeight,
           size: 'fixed',
-          minWidth: 240,
+          minWidth: 220,
           maxWidth: 520,
-          minHeight: 340,
+          minHeight: 310,
           maxHeight: 700,
-          showCover: true,
+          showCover: !isMobileViewport,
           mobileScrollSupport: false,
           swipeDistance: 24,
           flippingTime: 650,
-          usePortrait: false,
+          usePortrait: isMobileViewport,
           startPage: Math.min(pages.length - 1, Math.max(0, state.pdfFlipPageIndex || 0)),
           drawShadow: true,
           maxShadowOpacity: 0.42
@@ -2366,7 +2378,8 @@
           return;
         } catch (_e) {}
       }
-      state.pdfFlipPageIndex = Math.max(0, (state.pdfFlipPageIndex || 0) + delta * 2);
+      const step = (window.innerWidth || 760) < 640 ? 1 : 2;
+      state.pdfFlipPageIndex = Math.max(0, (state.pdfFlipPageIndex || 0) + delta * step);
       renderApp();
     }
 
@@ -2392,12 +2405,12 @@
     let SAVED_ZOOM_BEFORE_FULLSCREEN = null;
 
     function computeFullscreenBookScale(shellEl, wrapperEl) {
-      if (!shellEl || !wrapperEl) return 1.25;
+      if (!shellEl || !wrapperEl) return 1.1;
       const rect = wrapperEl.getBoundingClientRect();
-      const baseW = Math.max(240, rect.width / (state.pdfFlipZoom || 1));
-      const baseH = Math.max(240, rect.height / (state.pdfFlipZoom || 1));
-      const availW = Math.max(280, (shellEl.clientWidth || window.innerWidth) - 32);
-      const availH = Math.max(280, (shellEl.clientHeight || window.innerHeight) - 136);
+      const baseW = Math.max(220, rect.width / (state.pdfFlipZoom || 1));
+      const baseH = Math.max(220, rect.height / (state.pdfFlipZoom || 1));
+      const availW = Math.max(260, (shellEl.clientWidth || window.innerWidth) - 24);
+      const availH = Math.max(260, (shellEl.clientHeight || window.innerHeight) - 144);
       const fitScale = Math.min(availW / baseW, availH / baseH);
       return Math.min(1.65, Math.max(1.0, Number(fitScale.toFixed(2))));
     }
@@ -2604,7 +2617,7 @@
         setTimeout(() => mountStPageFlipIfReady(book.id, pdfUrl, pdfPages), 20);
 
         return `
-          <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
+          <section class="bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
@@ -2615,7 +2628,7 @@
               </div>
             </div>
 
-            <div id="heyzine-book-shell" class="heyzine-book-shell flipbook-stage rounded-xl border border-stone-200/90 py-6 px-3 sm:px-6 overflow-hidden">
+            <div id="heyzine-book-shell" class="heyzine-book-shell flipbook-stage rounded-xl border border-stone-200/90 py-4 sm:py-6 px-2 sm:px-6 overflow-hidden">
               <div id="heyzine-zoom-wrapper" class="heyzine-book-wrapper relative" style="transform: scale(${state.pdfFlipZoom || 1});">
                 <div class="heyzine-spine-overlay"></div>
                 <div id="heyzine-pageflip-mount"></div>
@@ -2623,45 +2636,47 @@
 
               <div
                 id="heyzine-fs-controls"
-                class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-stone-300 shadow-xl"
+                class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-wrap items-center justify-center max-w-[94vw] gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-stone-300 shadow-xl"
               >
                 <button
                   type="button"
                   onclick="stepHeyzinePage(-1)"
-                  class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                  class="whitespace-nowrap shrink-0 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
                 >
                   ← 이전 장
                 </button>
                 <button
                   type="button"
                   onclick="stepHeyzinePage(1)"
-                  class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                  class="whitespace-nowrap shrink-0 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
                 >
                   다음 장 →
                 </button>
-                <span class="w-px h-4 bg-stone-200 mx-1"></span>
-                <button
-                  type="button"
-                  onclick="adjustHeyzineZoom(-0.15)"
-                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
-                  title="축소"
-                >
-                  −
-                </button>
-                <span data-heyzine-zoom-label class="px-1.5 text-[11px] font-semibold text-stone-700 min-w-[42px] text-center">${zoomPct}%</span>
-                <button
-                  type="button"
-                  onclick="adjustHeyzineZoom(0.15)"
-                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
-                  title="확대"
-                >
-                  +
-                </button>
-                <span class="w-px h-4 bg-stone-200 mx-1"></span>
+                <span class="hidden sm:inline-block w-px h-4 bg-stone-200 mx-1"></span>
+                <div class="inline-flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onclick="adjustHeyzineZoom(-0.15)"
+                    class="whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                    title="축소"
+                  >
+                    −
+                  </button>
+                  <span data-heyzine-zoom-label class="whitespace-nowrap shrink-0 px-1.5 text-[11px] font-semibold text-stone-700 min-w-[42px] text-center">${zoomPct}%</span>
+                  <button
+                    type="button"
+                    onclick="adjustHeyzineZoom(0.15)"
+                    class="whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                    title="확대"
+                  >
+                    +
+                  </button>
+                </div>
+                <span class="hidden sm:inline-block w-px h-4 bg-stone-200 mx-1"></span>
                 <button
                   type="button"
                   onclick="toggleHeyzineFullscreen()"
-                  class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+                  class="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
                 >
                   전체화면 닫기
                 </button>
@@ -2673,33 +2688,33 @@
                 <button
                   type="button"
                   onclick="stepHeyzinePage(-1)"
-                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                  class="whitespace-nowrap shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
                 >
                   ← 이전 장
                 </button>
                 <button
                   type="button"
                   onclick="stepHeyzinePage(1)"
-                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                  class="whitespace-nowrap shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
                 >
                   다음 장 →
                 </button>
               </div>
 
-              <div class="flex items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onclick="adjustHeyzineZoom(-0.1)"
-                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                  class="whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
                   title="축소"
                 >
                   −
                 </button>
-                <span id="heyzine-zoom-label" data-heyzine-zoom-label class="px-2 text-[11px] font-medium text-stone-600">${zoomPct}%</span>
+                <span id="heyzine-zoom-label" data-heyzine-zoom-label class="whitespace-nowrap shrink-0 px-2 text-[11px] font-medium text-stone-600">${zoomPct}%</span>
                 <button
                   type="button"
                   onclick="adjustHeyzineZoom(0.1)"
-                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                  class="whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
                   title="확대"
                 >
                   +
@@ -2707,10 +2722,17 @@
                 <button
                   type="button"
                   onclick="toggleHeyzineFullscreen()"
-                  class="ml-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                  class="whitespace-nowrap shrink-0 ml-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
                   title="전체화면"
                 >
                   전체화면
+                </button>
+                <button
+                  type="button"
+                  onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
+                  class="whitespace-nowrap shrink-0 ml-2 text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+                >
+                  링크 복사
                 </button>
               </div>
             </div>
@@ -2819,13 +2841,20 @@
               </button>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-3">
               <button
                 type="button"
                 onclick="setDetailTab('wiki')"
                 class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
               >
                 위키 자료실 보기 →
+              </button>
+              <button
+                type="button"
+                onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
+                class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+              >
+                링크 복사
               </button>
             </div>
           </div>
@@ -2895,6 +2924,9 @@
             </button>
 
             <div class="flex flex-wrap items-center gap-2">
+              ${
+                isWikiMode
+                  ? `
               <label for="page-jump-select" class="text-xs text-stone-500">자료 쪽수 바로가기:</label>
               <select
                 id="page-jump-select"
@@ -2909,6 +2941,9 @@
                   )
                   .join('')}
               </select>
+              `
+                  : ''
+              }
 
               <a
                 href="${escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK))}"
@@ -3104,7 +3139,7 @@
                     !isWikiMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
                   }"
                 >
-                  책 미리보기
+                  책 미리 보기
                 </button>
                 <button
                   type="button"
