@@ -1090,10 +1090,10 @@
     }
 
     const GENERALFOX_NOTION_ENDPOINTS = [
-      'https://generalfox.pages.dev/api/posts',
       '/api/posts',
       '/functions/api/posts',
       '/functions/api/posts.js',
+      'https://generalfox.pages.dev/api/posts',
       'https://www.generalfox.kr/api/posts',
       '/api/generalfox',
       '/api/notion-generalfox',
@@ -1321,76 +1321,171 @@
       }
     }
 
-    function openGeneralfoxNotionReader(itemId) {
-      const item = (state.generalfoxItems || []).find((x) => x.id === itemId);
-      if (!item) return;
+    function buildGeneralfoxEndpointUrl(endpoint, postId = '') {
+      if (!postId) return endpoint;
+      const sep = endpoint.includes('?') ? '&' : '?';
+      return `${endpoint}${sep}id=${encodeURIComponent(postId)}`;
+    }
 
-      const existing = document.getElementById('generalfox-notion-modal');
-      if (existing) existing.remove();
+    function renderGeneralfoxBlocksHtml(blocks, fallbackText = '', fallbackImage = '') {
+      const parts = [];
+      if (Array.isArray(blocks) && blocks.length > 0) {
+        blocks.forEach((b) => {
+          if (!b || typeof b !== 'object') return;
+          if (b.type === 'divider') {
+            parts.push('<hr class="my-6 border-stone-200" />');
+            return;
+          }
+          if (b.type === 'image' && b.url) {
+            const safeImg = sanitizeUrl(b.url, '');
+            if (safeImg) {
+              const encUrl = encodeURIComponent(safeImg);
+              const cap = b.caption ? String(b.caption).trim() : '';
+              parts.push(`
+                <figure class="my-6 space-y-2">
+                  <img
+                    src="${escapeHtml(safeImg)}"
+                    alt="${escapeHtml(cap || '본문 이미지')}"
+                    loading="lazy"
+                    onclick="openImageLightbox('${encUrl}', '${escapeHtml(cap || '본문 이미지')}')"
+                    class="w-full max-h-[520px] object-contain rounded-xl border border-stone-200/90 bg-white cursor-zoom-in"
+                    onerror="this.parentElement.style.display='none';"
+                  />
+                  ${cap ? `<figcaption class="text-xs text-stone-500 text-center">${escapeHtml(cap)}</figcaption>` : ''}
+                </figure>
+              `);
+            }
+            return;
+          }
+          const txt = b.text ? String(b.text).trim() : '';
+          if (!txt) return;
+          if (b.type === 'heading_1') {
+            parts.push(`<h4 class="font-serif-kr text-lg sm:text-xl font-bold text-stone-900 mt-6 mb-2">${escapeHtml(txt)}</h4>`);
+          } else if (b.type === 'heading_2' || b.type === 'heading_3') {
+            parts.push(`<h5 class="font-serif-kr text-base font-bold text-stone-900 mt-5 mb-2">${escapeHtml(txt)}</h5>`);
+          } else if (b.type === 'quote') {
+            parts.push(`<blockquote class="my-4 pl-4 pr-4 py-3 rounded-xl bg-[#F2EFE9]/80 border-l-4 border-stone-900 font-serif-kr text-sm text-stone-800 whitespace-pre-line">${escapeHtml(txt)}</blockquote>`);
+          } else if (b.type === 'bulleted_list_item' || b.type === 'numbered_list_item') {
+            parts.push(`<p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] pl-4 whitespace-pre-line">• ${escapeHtml(txt)}</p>`);
+          } else {
+            parts.push(`<p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] whitespace-pre-line">${escapeHtml(txt)}</p>`);
+          }
+        });
+      }
 
-      const modal = document.createElement('div');
-      modal.id = 'generalfox-notion-modal';
-      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]';
-      modal.onclick = (e) => {
-        if (e.target === modal) modal.remove();
-      };
+      if (parts.length === 0) {
+        if (fallbackImage) {
+          const safeImg = sanitizeUrl(fallbackImage, '');
+          if (safeImg) {
+            const encUrl = encodeURIComponent(safeImg);
+            parts.push(`
+              <figure class="my-4">
+                <img
+                  src="${escapeHtml(safeImg)}"
+                  alt="본문 이미지"
+                  loading="lazy"
+                  onclick="openImageLightbox('${encUrl}', '본문 이미지')"
+                  class="w-full max-h-[520px] object-contain rounded-xl border border-stone-200/90 bg-white cursor-zoom-in"
+                  onerror="this.parentElement.style.display='none';"
+                />
+              </figure>
+            `);
+          }
+        }
+        if (fallbackText) {
+          parts.push(`<p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] whitespace-pre-line">${escapeHtml(fallbackText)}</p>`);
+        }
+      }
 
-      const bodyText = item.content || item.summary || '';
-      const safeExternalUrl = item.url && item.url !== '#' ? sanitizeUrl(item.url, '') : '';
+      return parts.join('');
+    }
 
-      modal.innerHTML = `
-        <div class="bg-[#F2EFE9] rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 sm:p-8 shadow-2xl border border-stone-300 text-stone-900">
-          <div class="flex items-start justify-between gap-4 pb-4 border-b border-stone-200/90">
-            <div>
-              <div class="flex flex-wrap items-center gap-2 text-xs text-stone-500 mb-2">
-                <span class="px-2 py-0.5 rounded bg-stone-900 text-white font-semibold">${escapeHtml(item.kind)}</span>
-                ${item.date ? `<span>${escapeHtml(item.date)}</span>` : ''}
-              </div>
-              <h3 class="font-serif-kr text-xl font-bold text-stone-900 leading-snug">${escapeHtml(item.title)}</h3>
-            </div>
-            <button
-              type="button"
-              onclick="document.getElementById('generalfox-notion-modal')?.remove()"
-              class="px-2.5 py-1 rounded-lg text-sm text-stone-500 hover:bg-stone-200/70 hover:text-stone-900 cursor-pointer"
-              aria-label="닫기"
-            >
-              ✕
-            </button>
-          </div>
+    async function fetchGeneralfoxPostDetailById(itemId) {
+      if (!itemId) return;
+      state.generalfoxDetailLoading = true;
+      state.generalfoxDetailError = '';
+      if (state.view === 'about') {
+        renderApp();
+      }
 
-          ${
-            bodyText
-              ? `<div class="mt-5 p-5 rounded-xl bg-white/90 border border-stone-200/90">
-                   <p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] whitespace-pre-line">${escapeHtml(bodyText)}</p>
-                 </div>`
-              : `<p class="mt-5 text-sm text-stone-500">본문 내용이 없습니다.</p>`
+      let lastErr = '';
+      for (const endpoint of GENERALFOX_NOTION_ENDPOINTS) {
+        try {
+          const targetUrl = buildGeneralfoxEndpointUrl(endpoint, itemId);
+          const res = await fetch(targetUrl, {
+            method: 'GET',
+            headers: { Accept: 'application/json, text/plain, */*' }
+          });
+          if (!res.ok) {
+            lastErr = `${endpoint} (${res.status})`;
+            continue;
+          }
+          const rawText = await res.text();
+          let data = null;
+          try {
+            data = JSON.parse(rawText);
+          } catch (_je) {
+            lastErr = `${endpoint} (JSON 파싱 실패)`;
+            continue;
           }
 
-          <div class="mt-6 pt-4 border-t border-stone-200/90 flex flex-wrap items-center justify-between gap-3">
-            ${
-              safeExternalUrl
-                ? `<a
-                     href="${escapeHtml(safeExternalUrl)}"
-                     target="_blank"
-                     rel="noopener noreferrer"
-                     class="text-xs font-medium text-stone-500 hover:text-stone-900 underline underline-offset-4"
-                   >
-                     원문 링크 열기 ↗
-                   </a>`
-                : `<span></span>`
+          const rawPost = data && data.post && typeof data.post === 'object' ? data.post : data;
+          const normalized = normalizeGeneralfoxNotionItem(rawPost, 0);
+          if (normalized) {
+            const blocks = Array.isArray(rawPost && rawPost.blocks) ? rawPost.blocks : [];
+            const bodyImage = extractCoverImageUrl(rawPost && (rawPost.bodyImage || rawPost.thumbnail || ''));
+            const detailedItem = {
+              ...normalized,
+              id: String(normalized.id || itemId),
+              blocks,
+              bodyImage
+            };
+            state.generalfoxDetailById[itemId] = detailedItem;
+            state.generalfoxItems = (state.generalfoxItems || []).map((it) =>
+              it.id === itemId ? { ...it, ...detailedItem } : it
+            );
+            state.generalfoxDetailLoading = false;
+            state.generalfoxDetailError = '';
+            if (state.view === 'about') {
+              renderApp();
             }
-            <button
-              type="button"
-              onclick="document.getElementById('generalfox-notion-modal')?.remove()"
-              class="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
-            >
-              닫기
-            </button>
-          </div>
-        </div>
-      `;
+            return;
+          }
+        } catch (err) {
+          lastErr = `${endpoint} (${err && err.message ? err.message : '네트워크 오류'})`;
+        }
+      }
 
-      document.body.appendChild(modal);
+      state.generalfoxDetailLoading = false;
+      state.generalfoxDetailError = lastErr ? `상세 본문 조회 실패: ${lastErr}` : '상세 본문을 불러오지 못했습니다.';
+      if (state.view === 'about') {
+        renderApp();
+      }
+    }
+
+    function openGeneralfoxNotionReader(itemId) {
+      if (!itemId) return;
+      state.view = 'about';
+      state.activeGeneralfoxPostId = String(itemId);
+      state.generalfoxDetailError = '';
+      safeUpdateHash(`#generalfox/${encodeURIComponent(String(itemId))}`);
+
+      const cachedDetail = state.generalfoxDetailById && state.generalfoxDetailById[itemId];
+      if (!cachedDetail || !Array.isArray(cachedDetail.blocks) || cachedDetail.blocks.length === 0) {
+        fetchGeneralfoxPostDetailById(String(itemId));
+      }
+
+      renderApp();
+      scrollToGeneralfoxSection(true);
+    }
+
+    function closeGeneralfoxNotionReader() {
+      state.activeGeneralfoxPostId = null;
+      state.generalfoxDetailLoading = false;
+      state.generalfoxDetailError = '';
+      safeUpdateHash('#generalfox');
+      renderApp();
+      scrollToGeneralfoxSection(true);
     }
 
     function setGeneralfoxKindFilter(kindName) {
@@ -1417,6 +1512,10 @@
       generalfoxLoadedOnce: false,
       generalfoxKindFilter: '전체',
       generalfoxSearch: '',
+      activeGeneralfoxPostId: null,
+      generalfoxDetailLoading: false,
+      generalfoxDetailError: '',
+      generalfoxDetailById: {},
       activeChapterId: null,
       activeSectionId: null,
       activeMaterialKey: null,
@@ -2460,12 +2559,15 @@
 
                   <div class="py-3 flex items-center justify-between gap-3">
                     <div class="flex items-center gap-3 min-w-0">
-                      <img
-                        src="${escapeHtml(sanitizeUrl(bzcfAvatarUrl, ''))}"
-                        alt="BZCF"
-                        class="w-10 h-10 rounded-full object-cover border border-stone-200 shrink-0 bg-stone-100"
-                        onerror="this.style.display='none';"
-                      />
+                      <div class="relative w-10 h-10 rounded-full border border-stone-200 shrink-0 bg-stone-900 text-stone-100 flex items-center justify-center overflow-hidden">
+                        <span class="font-display text-xs font-bold tracking-wider select-none">BZ</span>
+                        <img
+                          src="${escapeHtml(sanitizeUrl(bzcfAvatarUrl, ''))}"
+                          alt="BZCF"
+                          class="absolute inset-0 w-full h-full object-cover"
+                          onerror="this.remove();"
+                        />
+                      </div>
                       <span class="font-semibold text-sm text-stone-900 truncate">BZCF</span>
                     </div>
                     <a
@@ -2482,7 +2584,7 @@
 
               <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
                 <div class="space-y-2.5">
-                  <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">Channels &amp; Contact</span>
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">CONNECT</span>
                   <h2 class="font-serif-kr text-lg font-bold text-stone-900">채널 및 문의</h2>
                   <p class="text-sm text-stone-600 leading-relaxed">
                     신간 DROP 소식과 위키 자료 업데이트, 독자 소통 채널과 이메일 문의를 한곳에 모았습니다.
@@ -2519,6 +2621,70 @@
         </section>
 
         <section id="archive-by-generalfox-section" class="scroll-mt-24 max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+          ${
+            state.activeGeneralfoxPostId
+              ? (() => {
+                  const activeId = state.activeGeneralfoxPostId;
+                  const baseItem =
+                    (state.generalfoxDetailById && state.generalfoxDetailById[activeId]) ||
+                    allItems.find((it) => it.id === activeId) ||
+                    { id: activeId, title: '글 불러오는 중...', kind: '번역·기록', date: '', summary: '', content: '', blocks: [] };
+                  const postHash = `#generalfox/${encodeURIComponent(String(activeId))}`;
+                  const renderedBody = renderGeneralfoxBlocksHtml(
+                    baseItem.blocks,
+                    baseItem.content || baseItem.summary || '',
+                    baseItem.bodyImage || ''
+                  );
+
+                  return `
+                    <div class="bg-white/95 border border-stone-200/90 rounded-2xl p-6 sm:p-8 shadow-xs space-y-6">
+                      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-200/80">
+                        <button
+                          type="button"
+                          onclick="closeGeneralfoxNotionReader()"
+                          class="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-stone-950 cursor-pointer"
+                        >
+                          ← Archive by generalfox 목록으로
+                        </button>
+                        <button
+                          type="button"
+                          onclick="copyDirectLink('${escapeHtml(postHash)}')"
+                          class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                        >
+                          글 링크 복사
+                        </button>
+                      </div>
+
+                      <div class="space-y-2">
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                          <span class="px-2 py-0.5 rounded bg-stone-900 text-white font-semibold">${escapeHtml(baseItem.kind)}</span>
+                          ${baseItem.date ? `<span>${escapeHtml(baseItem.date)}</span>` : ''}
+                        </div>
+                        <h2 class="font-serif-kr text-xl sm:text-2xl font-bold text-stone-900 leading-snug">
+                          ${escapeHtml(baseItem.title)}
+                        </h2>
+                        ${
+                          baseItem.summary
+                            ? `<p class="text-sm text-stone-600 leading-relaxed pt-1">${escapeHtml(baseItem.summary)}</p>`
+                            : ''
+                        }
+                      </div>
+
+                      <div class="pt-4 border-t border-stone-100 space-y-3">
+                        ${
+                          state.generalfoxDetailLoading && (!baseItem.blocks || baseItem.blocks.length === 0)
+                            ? `<div class="py-10 text-center space-y-2">
+                                 <p class="text-sm font-semibold text-stone-800">본문을 불러오는 중입니다...</p>
+                                 <p class="text-xs text-stone-500">노션 페이지 본문 블록을 가져오고 있습니다.</p>
+                               </div>`
+                            : renderedBody ||
+                              `<p class="text-sm text-stone-500 py-4">${escapeHtml(state.generalfoxDetailError || '표시할 본문 내용이 없습니다.')}</p>`
+                        }
+                      </div>
+                    </div>
+                  `;
+                })()
+              : `
           <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200/90 pb-4">
             <div>
               <div class="flex items-center gap-2.5">
@@ -2528,7 +2694,7 @@
                 </span>
               </div>
               <p class="text-xs sm:text-sm text-stone-500 mt-1">
-                노션 아카이브에서 불러온 기록 목록입니다.
+                책의 바깥에 존재하는 여러 Thinker의 말과 글을 번역하고 통찰과 핵심 아이디어를 전합니다.
               </p>
             </div>
 
@@ -2537,15 +2703,15 @@
                 type="search"
                 value="${escapeHtml(state.generalfoxSearch || '')}"
                 oninput="setGeneralfoxSearch(this.value)"
-                placeholder="제목·내용 검색"
-                class="px-3 py-1.5 rounded-xl bg-white border border-stone-300 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
+                placeholder="제목, 카테고리, 키워드 검색"
+                class="w-56 sm:w-64 px-3.5 py-2 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
               />
               <button
                 type="button"
                 onclick="loadGeneralfoxNotionArchive(true)"
                 class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 transition-colors cursor-pointer"
               >
-                새로고침 ↻
+                새로고침 \u21bb
               </button>
             </div>
           </div>
@@ -2628,6 +2794,8 @@
               <p class="text-xs text-stone-500">${escapeHtml(state.generalfoxError || '필터나 검색어를 조정하거나 새로고침해 보세요.')}</p>
             </div>
           `
+          }
+              `
           }
         </section>
       `;
@@ -3944,7 +4112,9 @@
       const p = (window.location.pathname || '').toLowerCase();
       return (
         h === '#generalfox' ||
+        h.startsWith('#generalfox/') ||
         h === '#about/generalfox' ||
+        h.startsWith('#about/generalfox/') ||
         h === '#archive-by-generalfox' ||
         s.includes('generalfox') ||
         p.endsWith('/generalfox') ||
@@ -3963,6 +4133,14 @@
       const hash = window.location.hash || '';
       if (isGeneralfoxSectionRoute()) {
         state.view = 'about';
+        const postMatch = hash.match(/^#(?:about\/)?generalfox\/([^/?#]+)/i);
+        const targetPostId = postMatch && postMatch[1] ? decodeURIComponent(postMatch[1]) : null;
+        if (targetPostId) {
+          state.activeGeneralfoxPostId = targetPostId;
+          setTimeout(() => fetchGeneralfoxPostDetailById(targetPostId), 0);
+        } else {
+          state.activeGeneralfoxPostId = null;
+        }
         if (!state.generalfoxLoadedOnce && !state.generalfoxLoading) {
           setTimeout(() => loadGeneralfoxNotionArchive(false), 0);
         }
