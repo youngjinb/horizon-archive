@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Horizon Press — 독자 자료실</title>
+  <title>Horizon Press</title>
+  <link rel="icon" type="image/png" href="symbol.png" />
+  <link rel="shortcut icon" type="image/png" href="symbol.png" />
+  <link rel="apple-touch-icon" href="symbol.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/css/page-flip.min.css" />
@@ -173,6 +176,72 @@
         return trimmed;
       }
       return fallback;
+    }
+
+    function parseExternalLinks(rawExternal) {
+      if (!rawExternal) return [];
+      const entries = [];
+
+      const pushEntry = (rawStr, explicitLabel = '') => {
+        if (!rawStr || typeof rawStr !== 'string') return;
+        const trimmed = rawStr.trim();
+        if (!trimmed) return;
+
+        let label = explicitLabel ? String(explicitLabel).trim() : '';
+        let urlPart = trimmed;
+
+        if (trimmed.includes('|')) {
+          const pipeIdx = trimmed.indexOf('|');
+          const left = trimmed.slice(0, pipeIdx).trim();
+          const right = trimmed.slice(pipeIdx + 1).trim();
+          if (right) {
+            label = left;
+            urlPart = right;
+          }
+        }
+
+        const safeUrl = sanitizeUrl(urlPart, '');
+        if (!safeUrl || safeUrl === '#') return;
+        entries.push({ label, url: safeUrl });
+      };
+
+      if (typeof rawExternal === 'string') {
+        rawExternal
+          .split(/[\r\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((line) => pushEntry(line));
+      } else if (Array.isArray(rawExternal)) {
+        rawExternal.forEach((item) => {
+          if (!item) return;
+          if (typeof item === 'string') {
+            item
+              .split(/[\r\n,]+/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .forEach((line) => pushEntry(line));
+          } else if (typeof item === 'object') {
+            const u = item.url || item.href || item.link || '';
+            const l = item.label || item.title || item.name || item.filename || '';
+            if (u) pushEntry(String(u), l);
+          }
+        });
+      }
+
+      const seen = new Set();
+      const deduped = [];
+      entries.forEach((e) => {
+        const key = `${e.label}::${e.url}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          deduped.push(e);
+        }
+      });
+
+      return deduped.map((e, idx) => ({
+        url: e.url,
+        label: e.label || (deduped.length > 1 ? `외부 자료 ${idx + 1}` : '외부 자료 열기')
+      }));
     }
 
     function extractPdfAttachmentUrl(rawPdf) {
@@ -1142,6 +1211,9 @@
 
     function setDetailTab(tab) {
       const nextTab = tab === 'wiki' ? 'wiki' : 'preview';
+      if (nextTab === 'wiki') {
+        destroyStPageFlip();
+      }
       state.detailTab = nextTab;
       if (nextTab === 'preview') {
         state.activeSectionId = null;
@@ -1297,9 +1369,6 @@
     }
 
     function updateActiveNavHighlight(sectionId) {
-      const currentBook = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
-      const theme = resolveBookTheme(currentBook);
-
       document.querySelectorAll('[data-nav-section]').forEach((btn) => {
         const isCurrent = Boolean(sectionId) && !state.activeMaterialKey && btn.getAttribute('data-nav-section') === sectionId;
         const hasMaterials = btn.getAttribute('data-has-materials') === 'true';
@@ -1311,13 +1380,6 @@
             ? 'text-stone-800 hover:text-stone-950'
             : 'text-stone-400 hover:text-stone-600'
         );
-
-        const badge = btn.querySelector('[data-toc-badge]');
-        if (badge) {
-          badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold ' + (
-            isCurrent ? theme.activeBadge : `${theme.badgeBg} border`
-          );
-        }
       });
     }
 
@@ -1448,7 +1510,9 @@
 
     function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
       const directUrl = `#book/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
-      const safeExtUrl = mat.externalUrl ? sanitizeUrl(mat.externalUrl, '') : '';
+      const externalLinks = parseExternalLinks(
+        mat.externalLinks ?? mat.external_links ?? mat.links ?? mat.externalUrl ?? mat.external_url ?? ''
+      );
       const showDetailBtn = hasExtraModalContent(mat);
       const isMemoType = mat.type === 'memo';
 
@@ -1589,23 +1653,23 @@
           }
 
           ${
-            showDetailBtn || safeExtUrl
+            showDetailBtn || externalLinks.length > 0
               ? `
-            <div class="pl-[14px] flex flex-wrap items-center gap-2.5">
-              ${
-                safeExtUrl
-                  ? `
+            <div class="pl-[14px] flex flex-wrap items-center gap-2">
+              ${externalLinks
+                .map(
+                  (linkItem) => `
                 <a
-                  href="${escapeHtml(safeExtUrl)}"
+                  href="${escapeHtml(linkItem.url)}"
                   target="_blank"
                   rel="noopener noreferrer"
                   class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
                 >
-                  외부 자료 열기 ↗
+                  ${escapeHtml(linkItem.label)} ↗
                 </a>
               `
-                  : ''
-              }
+                )
+                .join('')}
             </div>
           `
               : ''
@@ -1636,7 +1700,9 @@
         if (e.target === modal) modal.remove();
       };
 
-      const safeExtUrl = mat.externalUrl ? sanitizeUrl(mat.externalUrl, '') : '';
+      const externalLinks = parseExternalLinks(
+        mat.externalLinks ?? mat.external_links ?? mat.links ?? mat.externalUrl ?? mat.external_url ?? ''
+      );
 
       const blocks = [];
       if (mat.quoteText) {
@@ -1686,12 +1752,13 @@
           </div>
           ${mat.description ? `<p class="mt-4 text-sm text-stone-700 leading-relaxed whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>` : ''}
           ${extraBody}
-          <div class="mt-6 flex items-center justify-end gap-2 pt-4 border-t border-stone-100">
-            ${
-              safeExtUrl
-                ? `<a href="${escapeHtml(safeExtUrl)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50">외부 링크로 이동 ↗</a>`
-                : ''
-            }
+          <div class="mt-6 flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-stone-100">
+            ${externalLinks
+              .map(
+                (linkItem) =>
+                  `<a href="${escapeHtml(linkItem.url)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50">${escapeHtml(linkItem.label)} ↗</a>`
+              )
+              .join('')}
             <button
               type="button"
               onclick="document.getElementById('material-modal')?.remove()"
@@ -2580,6 +2647,13 @@
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                   <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
                 </div>
+                <button
+                  type="button"
+                  onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
+                  class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+                >
+                  링크 복사
+                </button>
               </div>
               <div class="heyzine-book-shell min-h-[380px] rounded-xl border border-stone-200/90 flex flex-col items-center justify-center p-8 text-center space-y-2">
                 <span class="w-2.5 h-2.5 rounded-full ${bookTheme.dotColor} animate-pulse"></span>
@@ -2598,6 +2672,13 @@
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                   <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
                 </div>
+                <button
+                  type="button"
+                  onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
+                  class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+                >
+                  링크 복사
+                </button>
               </div>
               <div class="w-full h-[560px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
                 <iframe
@@ -2626,6 +2707,13 @@
                   ${currentPageNum} / ${pdfPages.length}쪽
                 </span>
               </div>
+              <button
+                type="button"
+                onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
+                class="whitespace-nowrap shrink-0 text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+              >
+                링크 복사
+              </button>
             </div>
 
             <div id="heyzine-book-shell" class="heyzine-book-shell flipbook-stage rounded-xl border border-stone-200/90 py-4 sm:py-6 px-2 sm:px-6 overflow-hidden">
@@ -2727,13 +2815,6 @@
                 >
                   전체화면
                 </button>
-                <button
-                  type="button"
-                  onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
-                  class="whitespace-nowrap shrink-0 ml-2 text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-                >
-                  링크 복사
-                </button>
               </div>
             </div>
           </section>
@@ -2766,6 +2847,13 @@
               <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
               <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">펼침면 ${safeSpreadIdx + 1} / ${totalSpreads}</span>
             </div>
+            <button
+              type="button"
+              onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
+              class="whitespace-nowrap shrink-0 text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+            >
+              링크 복사
+            </button>
           </div>
 
           <div class="flipbook-stage">
@@ -2849,13 +2937,6 @@
               >
                 위키 자료실 보기 →
               </button>
-              <button
-                type="button"
-                onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
-                class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-              >
-                링크 복사
-              </button>
             </div>
           </div>
         </section>
@@ -2914,11 +2995,11 @@
 
       return `
         <div class="bg-white border-b border-stone-200">
-          <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="max-w-6xl mx-auto px-4 sm:px-6 min-h-[60px] py-2.5 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onclick="navigateToCatalog()"
-              class="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-stone-900 cursor-pointer"
+              class="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-stone-900 cursor-pointer shrink-0"
             >
               ← 전체 도서 목록으로
             </button>
@@ -2927,11 +3008,11 @@
               ${
                 isWikiMode
                   ? `
-              <label for="page-jump-select" class="text-xs text-stone-500">자료 쪽수 바로가기:</label>
+              <label for="page-jump-select" class="text-xs text-stone-500 shrink-0">자료 쪽수 바로가기:</label>
               <select
                 id="page-jump-select"
                 onchange="if(this.value) scrollToSection(this.value, true)"
-                class="px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs text-stone-800 bg-white"
+                class="px-2.5 py-1.5 rounded-lg border border-stone-300 text-xs text-stone-800 bg-white max-w-[220px]"
               >
                 <option value="">보충 자료 쪽수 선택</option>
                 ${allMaterialsFlat
@@ -2949,7 +3030,7 @@
                 href="${escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK))}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="px-3 py-1.5 rounded-lg text-xs font-semibold ${bookTheme.primaryBtn} transition-colors"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold ${bookTheme.primaryBtn} transition-colors shrink-0"
               >
                 도서 구매 ↗
               </a>
@@ -2957,8 +3038,8 @@
           </div>
         </div>
 
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <aside class="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] gap-8 items-start">
+          <aside class="min-w-0 space-y-6 lg:sticky lg:top-20">
             <div class="bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-4">
               <div>
                 ${renderBookCover(book, 'detail')}
@@ -3062,15 +3143,6 @@
                                 </span>
                                 <span class="shrink-0 flex flex-col items-end gap-1">
                                   <span class="text-[10px] font-medium tracking-tight opacity-85">${escapeHtml(sec.pageRange)}</span>
-                                  ${
-                                    hasMaterials
-                                      ? `<span data-toc-badge class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                                          active
-                                            ? bookTheme.activeBadge
-                                            : `${bookTheme.badgeBg} border`
-                                        }">${matCount}건</span>`
-                                      : ''
-                                  }
                                 </span>
                               </button>
 
@@ -3129,13 +3201,13 @@
             }
           </aside>
 
-          <main class="lg:col-span-8 space-y-6">
+          <main class="min-w-0 space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-3 bg-white border border-stone-200/90 rounded-2xl px-4 py-3 shadow-xs">
-              <div class="inline-flex items-center p-1 rounded-xl bg-stone-100 border border-stone-200/80">
+              <div class="inline-flex items-center p-1 rounded-xl bg-stone-100 border border-stone-200/80 shrink-0">
                 <button
                   type="button"
                   onclick="setDetailTab('preview')"
-                  class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     !isWikiMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
                   }"
                 >
@@ -3144,7 +3216,7 @@
                 <button
                   type="button"
                   onclick="setDetailTab('wiki')"
-                  class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     isWikiMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
                   }"
                 >
