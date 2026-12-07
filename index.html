@@ -194,6 +194,54 @@
       return '';
     }
 
+    function extractMaterialImages(rawImages) {
+      if (!rawImages) return [];
+      const urls = [];
+      const pushFromString = (str) => {
+        if (!str || typeof str !== 'string') return;
+        str
+          .split(/[\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .forEach((part) => {
+            const safe = sanitizeUrl(part, '');
+            if (safe) urls.push(safe);
+          });
+      };
+
+      if (typeof rawImages === 'string') {
+        pushFromString(rawImages);
+      } else if (Array.isArray(rawImages)) {
+        rawImages.forEach((entry) => {
+          if (!entry) return;
+          if (typeof entry === 'string') {
+            pushFromString(entry);
+          } else if (typeof entry === 'object') {
+            const candidate =
+              (entry.thumbnails && entry.thumbnails.large && entry.thumbnails.large.url) ||
+              entry.url ||
+              (entry.thumbnails && entry.thumbnails.full && entry.thumbnails.full.url) ||
+              '';
+            if (candidate) {
+              const safe = sanitizeUrl(String(candidate).trim(), '');
+              if (safe) urls.push(safe);
+            }
+          }
+        });
+      } else if (typeof rawImages === 'object') {
+        const candidate =
+          (rawImages.thumbnails && rawImages.thumbnails.large && rawImages.thumbnails.large.url) ||
+          rawImages.url ||
+          '';
+        if (candidate) {
+          const safe = sanitizeUrl(String(candidate).trim(), '');
+          if (safe) urls.push(safe);
+        }
+      }
+
+      return Array.from(new Set(urls));
+    }
+
         function extractCoverImageUrl(rawCover) {
       if (!rawCover) return '';
       if (typeof rawCover === 'string') return rawCover.trim();
@@ -1335,6 +1383,56 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       return descLen > 90 || Boolean(mat.quoteText) || Boolean(mat.chartData);
     }
 
+    function openImageLightbox(encodedUrl, title = '') {
+      let imgUrl = '';
+      try {
+        imgUrl = decodeURIComponent(encodedUrl);
+      } catch (_e) {
+        imgUrl = encodedUrl || '';
+      }
+      const safe = sanitizeUrl(imgUrl, '');
+      if (!safe) return;
+
+      const existing = document.getElementById('wiki-image-lightbox');
+      if (existing) existing.remove();
+
+      const modal = document.createElement('div');
+      modal.id = 'wiki-image-lightbox';
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-[2px]';
+      modal.onclick = (e) => {
+        if (e.target === modal) modal.remove();
+      };
+
+      const imgSrc =
+        safe.startsWith('http://') ||
+        safe.startsWith('https://') ||
+        safe.startsWith('blob:') ||
+        safe.startsWith('data:')
+          ? safe
+          : encodeURI(safe);
+
+      modal.innerHTML = `
+        <div class="relative max-w-5xl max-h-[90vh] bg-white rounded-2xl p-3 sm:p-4 shadow-2xl border border-stone-200 flex flex-col items-center" onclick="event.stopPropagation()">
+          <div class="w-full flex items-center justify-between gap-3 pb-2.5 mb-2 border-b border-stone-100">
+            <span class="text-xs font-semibold text-stone-700 truncate">${escapeHtml(title || '자료 이미지')}</span>
+            <button
+              type="button"
+              onclick="document.getElementById('wiki-image-lightbox')?.remove()"
+              class="px-2.5 py-1 rounded-lg text-xs font-semibold text-stone-600 hover:bg-stone-100 hover:text-stone-950 cursor-pointer"
+            >
+              닫기 ✕
+            </button>
+          </div>
+          <img
+            src="${escapeHtml(imgSrc)}"
+            alt="${escapeHtml(title || '자료 이미지')}"
+            class="max-h-[78vh] w-auto max-w-full object-contain rounded-lg"
+          />
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
     function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
       const encodedPayload = encodeURIComponent(JSON.stringify(mat));
       const directUrl = `#book/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
@@ -1409,6 +1507,54 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
             </div>
           `
               : ''
+          }
+
+          ${
+            (() => {
+              const rawImgSource =
+                mat.images ?? mat.imageUrls ?? mat.image_urls ?? mat.imageUrl ?? mat.image ?? null;
+              const matImages = extractMaterialImages(rawImgSource);
+              if (matImages.length === 0) return '';
+              const gridCls =
+                matImages.length === 1
+                  ? 'grid-cols-1'
+                  : 'grid-cols-1 sm:grid-cols-2';
+              return `
+                <div class="mb-4 grid ${gridCls} gap-3">
+                  ${matImages
+                    .map((rawImg, imgIdx) => {
+                      const imgSrc =
+                        rawImg.startsWith('http://') ||
+                        rawImg.startsWith('https://') ||
+                        rawImg.startsWith('blob:') ||
+                        rawImg.startsWith('data:')
+                          ? rawImg
+                          : encodeURI(rawImg);
+                      const encUrl = encodeURIComponent(rawImg);
+                      const encTitle = escapeHtml(`${mat.title || '자료'} (${imgIdx + 1})`);
+                      return `
+                        <div
+                          onclick="event.stopPropagation(); openImageLightbox('${encUrl}', '${encTitle}')"
+                          class="group/img relative rounded-xl overflow-hidden border border-stone-200/90 bg-stone-50 cursor-zoom-in ${
+                            matImages.length === 1 ? 'max-h-[420px]' : 'aspect-[4/3]'
+                          }"
+                        >
+                          <img
+                            src="${escapeHtml(imgSrc)}"
+                            alt="${encTitle}"
+                            loading="lazy"
+                            class="w-full h-full ${
+                              matImages.length === 1 ? 'object-contain mx-auto' : 'object-cover'
+                            } transition-transform duration-200 group-hover/img:scale-[1.01]"
+                            onerror="this.parentElement.style.display='none';"
+                          />
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              `;
+            })()
           }
 
           ${
