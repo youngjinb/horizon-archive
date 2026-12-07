@@ -3211,6 +3211,28 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       syncHeaderScrollStyle();
     }
 
+    function normalizeRemoteMaterial(rawMat) {
+      if (!rawMat || typeof rawMat !== 'object') return rawMat;
+      const f = rawMat.fields && typeof rawMat.fields === 'object' ? rawMat.fields : {};
+      const merged = { ...f, ...rawMat };
+      const rawImgSource =
+        merged.images ??
+        merged.Images ??
+        merged.image ??
+        merged.Image ??
+        merged.imageUrls ??
+        merged.image_urls ??
+        merged.imageUrl ??
+        merged.image_url ??
+        merged.attachments ??
+        merged.Attachments ??
+        null;
+      return {
+        ...merged,
+        images: extractMaterialImages(rawImgSource)
+      };
+    }
+
     function normalizeRemoteBook(rawBook) {
       if (!rawBook || typeof rawBook !== 'object') return rawBook;
       const rawPdfField =
@@ -3220,8 +3242,22 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
         rawBook.previewPdf ??
         rawBook.pdfPreview ??
         '';
+      const normalizedChapters = Array.isArray(rawBook.chapters)
+        ? rawBook.chapters.map((ch) => ({
+            ...ch,
+            sections: Array.isArray(ch.sections)
+              ? ch.sections.map((sec) => ({
+                  ...sec,
+                  materials: Array.isArray(sec.materials)
+                    ? sec.materials.map(normalizeRemoteMaterial)
+                    : []
+                }))
+              : []
+          }))
+        : [];
       const normalized = {
         ...rawBook,
+        chapters: normalizedChapters,
         coverImage: extractCoverImageUrl(rawBook.coverImage),
         previewPdfUrl: extractPdfAttachmentUrl(rawPdfField)
       };
