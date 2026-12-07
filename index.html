@@ -1342,17 +1342,17 @@
               const encUrl = encodeURIComponent(safeImg);
               const cap = b.caption ? String(b.caption).trim() : '';
               parts.push(`
-                <figure class="my-6 space-y-2">
+                <div class="my-4 pl-[14px] space-y-2">
                   <img
                     src="${escapeHtml(safeImg)}"
                     alt="${escapeHtml(cap || '본문 이미지')}"
                     loading="lazy"
                     onclick="openImageLightbox('${encUrl}', '${escapeHtml(cap || '본문 이미지')}')"
-                    class="w-full max-h-[520px] object-contain rounded-xl border border-stone-200/90 bg-white cursor-zoom-in"
+                    class="max-w-full max-h-[260px] w-auto h-auto rounded-xl border border-stone-200/90 object-contain cursor-zoom-in transition-opacity hover:opacity-95"
                     onerror="this.parentElement.style.display='none';"
                   />
-                  ${cap ? `<figcaption class="text-xs text-stone-500 text-center">${escapeHtml(cap)}</figcaption>` : ''}
-                </figure>
+                  ${cap ? `<p class="text-xs text-stone-500">${escapeHtml(cap)}</p>` : ''}
+                </div>
               `);
             }
             return;
@@ -1379,16 +1379,16 @@
           if (safeImg) {
             const encUrl = encodeURIComponent(safeImg);
             parts.push(`
-              <figure class="my-4">
+              <div class="my-4 pl-[14px]">
                 <img
                   src="${escapeHtml(safeImg)}"
                   alt="본문 이미지"
                   loading="lazy"
                   onclick="openImageLightbox('${encUrl}', '본문 이미지')"
-                  class="w-full max-h-[520px] object-contain rounded-xl border border-stone-200/90 bg-white cursor-zoom-in"
+                  class="max-w-full max-h-[260px] w-auto h-auto rounded-xl border border-stone-200/90 object-contain cursor-zoom-in transition-opacity hover:opacity-95"
                   onerror="this.parentElement.style.display='none';"
                 />
-              </figure>
+              </div>
             `);
           }
         }
