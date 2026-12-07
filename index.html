@@ -6,6 +6,8 @@
   <title>Horizon Press — 독자 자료실</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/css/page-flip.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -41,7 +43,50 @@
     }
 
     .flipbook-stage {
-      perspective: 1800px;
+      perspective: 2000px;
+    }
+
+    .heyzine-book-shell {
+      background: radial-gradient(circle at 50% 35%, #F5F2EC 0%, #EAE5DC 100%);
+    }
+
+    .heyzine-book-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: center center;
+    }
+
+    .heyzine-spine-overlay {
+      position: pointer-events;
+      pointer-events: none;
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 44px;
+      transform: translateX(-50%);
+      z-index: 20;
+      background: linear-gradient(
+        to right,
+        rgba(17, 17, 17, 0) 0%,
+        rgba(17, 17, 17, 0.08) 32%,
+        rgba(17, 17, 17, 0.24) 50%,
+        rgba(17, 17, 17, 0.08) 68%,
+        rgba(17, 17, 17, 0) 100%
+      );
+    }
+
+    .stf__parent {
+      margin: 0 auto;
+      filter: drop-shadow(0 20px 34px rgba(17, 17, 17, 0.22));
+    }
+
+    .stf__item {
+      background-color: #FAF8F4 !important;
+      overflow: hidden;
     }
 
     .flipbook-spread {
@@ -969,6 +1014,8 @@
       detailTab: 'preview',
       previewSpreadIndex: 0,
       pdfFlipSpreadIndex: 0,
+      pdfFlipPageIndex: 0,
+      pdfFlipZoom: 1,
       pdfFlipAnimDir: null,
       pdfFlipCache: {},
       customPdfByBook: {},
@@ -976,6 +1023,7 @@
     };
 
     function navigateToAbout() {
+      destroyStPageFlip();
       state.view = 'about';
       state.activeSectionId = null;
       safeUpdateHash('#about');
@@ -997,6 +1045,7 @@
     }
 
     function navigateToCatalog() {
+      destroyStPageFlip();
       state.view = 'catalog';
       state.activeSectionId = null;
       state.activeChapterId = null;
@@ -1007,6 +1056,9 @@
     }
 
     function navigateToBook(bookId, sectionId = null) {
+      destroyStPageFlip();
+      state.pdfFlipPageIndex = 0;
+      state.pdfFlipZoom = 1;
       const book = archiveBooks.find((b) => b.id === bookId) || archiveBooks[0];
       if (!book) return;
 
@@ -1941,6 +1993,19 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       return `${bookId}::${pdfUrl}`;
     }
 
+    let ST_PAGE_FLIP_INSTANCE = null;
+    let ST_PAGE_FLIP_MOUNTED_KEY = null;
+
+    function destroyStPageFlip() {
+      if (ST_PAGE_FLIP_INSTANCE) {
+        try {
+          ST_PAGE_FLIP_INSTANCE.destroy();
+        } catch (_e) {}
+        ST_PAGE_FLIP_INSTANCE = null;
+      }
+      ST_PAGE_FLIP_MOUNTED_KEY = null;
+    }
+
     async function renderPdfPagesToFlipbook(bookId, pdfUrl) {
       const cacheKey = getPdfFlipCacheKey(bookId, pdfUrl);
       const existing = state.pdfFlipCache[cacheKey];
@@ -1982,41 +2047,44 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
         for (let pageNum = 1; pageNum <= numPages; pageNum++) {
           const page = await pdfDoc.getPage(pageNum);
           const unscaledViewport = page.getViewport({ scale: 1 });
-          const targetWidth = 1500;
-          const scale = Math.min(3.0, Math.max(2.0, targetWidth / (unscaledViewport.width || 760)));
+          const ratio = unscaledViewport.height / (unscaledViewport.width || 760);
+          const targetWidth = 1400;
+          const scale = Math.min(2.6, Math.max(1.8, targetWidth / (unscaledViewport.width || 760)));
           const viewport = page.getViewport({ scale });
 
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(viewport.width);
           canvas.height = Math.round(viewport.height);
           const ctx = canvas.getContext('2d');
-          ctx.save();
-          ctx.fillStyle = '#FFFFFF';
+          ctx.fillStyle = '#FAF8F4';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.restore();
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
-          await page.render({ canvasContext: ctx, viewport, background: 'rgb(255,255,255)' }).promise;
 
-          // Sample pixels to detect if canvas rendered mostly empty/broken glyphs
-          const sample = ctx.getImageData(0, 0, Math.min(200, canvas.width), Math.min(200, canvas.height)).data;
-          let nonWhite = 0;
-          for (let i = 0; i < sample.length; i += 16) {
-            if (sample[i] < 245 || sample[i + 1] < 245 || sample[i + 2] < 245) {
-              nonWhite++;
+          await page.render({
+            canvasContext: ctx,
+            viewport,
+            intent: 'display'
+          }).promise;
+
+          let fallbackText = '';
+          try {
+            const textContent = await page.getTextContent();
+            if (textContent && Array.isArray(textContent.items)) {
+              fallbackText = textContent.items
+                .map((it) => (it && typeof it.str === 'string' ? it.str : ''))
+                .join(' ')
+                .replace(/\s+/g, ' ')
+                .trim();
             }
-          }
+          } catch (_te) {}
 
           renderedPages.push({
             pageNum,
+            aspectRatio: ratio > 0.4 && ratio < 2.2 ? ratio : 1.38,
             dataUrl: canvas.toDataURL('image/png'),
-            isSparse: nonWhite < 15
+            fallbackText
           });
-        }
-
-        const sparseCount = renderedPages.filter((p) => p.isSparse).length;
-        if (numPages > 0 && sparseCount === numPages) {
-          throw new Error('PDF 글꼴/벡터가 캔버스에서 누락되었습니다.');
         }
 
         state.pdfFlipCache[cacheKey] = {
@@ -2037,6 +2105,123 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       if (state.view === 'detail' && state.selectedBookId === bookId) {
         renderApp();
       }
+    }
+
+    function mountStPageFlipIfReady(bookId, pdfUrl, pages) {
+      if (!Array.isArray(pages) || pages.length === 0) return;
+      const mountEl = document.getElementById('heyzine-pageflip-mount');
+      const PageFlipCtor = window.St && window.St.PageFlip ? window.St.PageFlip : window.PageFlip;
+      if (!mountEl || !PageFlipCtor) return;
+
+      const cacheKey = getPdfFlipCacheKey(bookId, pdfUrl);
+      if (ST_PAGE_FLIP_INSTANCE && ST_PAGE_FLIP_MOUNTED_KEY === cacheKey && mountEl.children.length > 0) {
+        return;
+      }
+
+      destroyStPageFlip();
+      mountEl.innerHTML = '';
+
+      const hostWidth = mountEl.parentElement ? mountEl.parentElement.clientWidth : 760;
+      const singlePageWidth = Math.max(260, Math.min(480, Math.floor((Math.min(hostWidth, 960) - 24) / 2)));
+      const avgRatio = pages[0] && pages[0].aspectRatio ? pages[0].aspectRatio : 1.38;
+      const singlePageHeight = Math.max(360, Math.min(660, Math.round(singlePageWidth * avgRatio)));
+
+      const pageNodes = pages.map((p, idx) => {
+        const pageDiv = document.createElement('div');
+        pageDiv.className = 'page select-none';
+        if (idx === 0) pageDiv.setAttribute('data-density', 'hard');
+        pageDiv.innerHTML = `
+          <div class="w-full h-full bg-[#FAF8F4] flex flex-col justify-between relative overflow-hidden">
+            <img
+              src="${escapeHtml(p.dataUrl)}"
+              alt="쪽 ${p.pageNum}"
+              class="w-full h-full object-contain pointer-events-none"
+              draggable="false"
+            />
+            <span class="pointer-events-none absolute bottom-2 right-3 text-[10px] font-medium text-stone-400 bg-[#FAF8F4]/85 px-1.5 py-0.5 rounded">
+              ${p.pageNum}
+            </span>
+          </div>
+        `;
+        return pageDiv;
+      });
+
+      try {
+        const pf = new PageFlipCtor(mountEl, {
+          width: singlePageWidth,
+          height: singlePageHeight,
+          size: 'fixed',
+          minWidth: 240,
+          maxWidth: 520,
+          minHeight: 340,
+          maxHeight: 700,
+          showCover: true,
+          mobileScrollSupport: false,
+          swipeDistance: 24,
+          flippingTime: 650,
+          usePortrait: false,
+          startPage: Math.min(pages.length - 1, Math.max(0, state.pdfFlipPageIndex || 0)),
+          drawShadow: true,
+          maxShadowOpacity: 0.42
+        });
+
+        pf.loadFromHTML(pageNodes);
+        pf.on('flip', (ev) => {
+          const nextPageIdx = typeof ev.data === 'number' ? ev.data : pf.getCurrentPageIndex();
+          if (typeof nextPageIdx === 'number' && nextPageIdx >= 0) {
+            state.pdfFlipPageIndex = nextPageIdx;
+            const counterEl = document.getElementById('heyzine-page-counter');
+            if (counterEl) {
+              counterEl.textContent = `${nextPageIdx + 1} / ${pages.length}쪽`;
+            }
+          }
+        });
+
+        ST_PAGE_FLIP_INSTANCE = pf;
+        ST_PAGE_FLIP_MOUNTED_KEY = cacheKey;
+      } catch (_e) {
+        destroyStPageFlip();
+      }
+    }
+
+    function stepHeyzinePage(delta) {
+      if (ST_PAGE_FLIP_INSTANCE) {
+        try {
+          if (delta > 0) {
+            ST_PAGE_FLIP_INSTANCE.flipNext('top');
+          } else {
+            ST_PAGE_FLIP_INSTANCE.flipPrev('top');
+          }
+          return;
+        } catch (_e) {}
+      }
+      state.pdfFlipPageIndex = Math.max(0, (state.pdfFlipPageIndex || 0) + delta * 2);
+      renderApp();
+    }
+
+    function adjustHeyzineZoom(delta) {
+      const next = Math.min(1.35, Math.max(0.85, Number(((state.pdfFlipZoom || 1) + delta).toFixed(2))));
+      state.pdfFlipZoom = next;
+      const wrapper = document.getElementById('heyzine-zoom-wrapper');
+      if (wrapper) {
+        wrapper.style.transform = `scale(${next})`;
+      }
+      const zoomLabel = document.getElementById('heyzine-zoom-label');
+      if (zoomLabel) {
+        zoomLabel.textContent = `${Math.round(next * 100)}%`;
+      }
+    }
+
+    function toggleHeyzineFullscreen() {
+      const shell = document.getElementById('heyzine-book-shell');
+      if (!shell) return;
+      try {
+        if (!document.fullscreenElement) {
+          shell.requestFullscreen?.();
+        } else {
+          document.exitFullscreen?.();
+        }
+      } catch (_e) {}
     }
 
     function changePdfFlipSpread(delta, totalSpreads) {
@@ -2108,7 +2293,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
               <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
                 <div class="flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
-                  <h2 class="text-sm font-bold text-stone-900">도서 미리보기 · 플립북</h2>
+                  <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
                 </div>
                 <a
                   href="${escapeHtml(pdfUrl)}"
@@ -2119,10 +2304,10 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                   PDF 원본 보기 ↗
                 </a>
               </div>
-              <div class="min-h-[340px] rounded-2xl border border-stone-200/90 bg-[#F2EFE9] flex flex-col items-center justify-center p-8 text-center space-y-2">
+              <div class="heyzine-book-shell min-h-[380px] rounded-xl border border-stone-200/90 flex flex-col items-center justify-center p-8 text-center space-y-2">
                 <span class="w-2.5 h-2.5 rounded-full ${bookTheme.dotColor} animate-pulse"></span>
-                <p class="text-sm font-semibold text-stone-800">미리보기 PDF 페이지를 플립북으로 펼치는 중입니다...</p>
-                <p class="text-xs text-stone-500">양면 펼침 뷰로 변환하고 있습니다.</p>
+                <p class="text-sm font-semibold text-stone-800">책 미리보기를 준비하는 중입니다...</p>
+                <p class="text-xs text-stone-500">표지와 펼침면을 불러오고 있습니다.</p>
               </div>
             </section>
           `;
@@ -2157,28 +2342,19 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
         }
 
         const pdfPages = cached.pages;
-        const spreads = [];
-        for (let i = 0; i < pdfPages.length; i += 2) {
-          spreads.push([pdfPages[i], pdfPages[i + 1] || null]);
-        }
-        const totalSpreads = spreads.length;
-        const safeIdx = Math.max(0, Math.min(totalSpreads - 1, state.pdfFlipSpreadIndex));
-        const [leftPdfPage, rightPdfPage] = spreads[safeIdx];
-        const animCls =
-          state.pdfFlipAnimDir === 'next'
-            ? 'flipbook-turn-next'
-            : state.pdfFlipAnimDir === 'prev'
-            ? 'flipbook-turn-prev'
-            : '';
+        const currentPageNum = Math.min(pdfPages.length, Math.max(1, (state.pdfFlipPageIndex || 0) + 1));
+        const zoomPct = Math.round((state.pdfFlipZoom || 1) * 100);
+
+        setTimeout(() => mountStPageFlipIfReady(book.id, pdfUrl, pdfPages), 20);
 
         return `
-          <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-5">
+          <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                 <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
-                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">
-                  펼침면 ${safeIdx + 1} / ${totalSpreads} (총 ${pdfPages.length}쪽)
+                <span id="heyzine-page-counter" class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">
+                  ${currentPageNum} / ${pdfPages.length}쪽
                 </span>
               </div>
               <a
@@ -2191,54 +2367,10 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
               </a>
             </div>
 
-            <div class="flipbook-stage py-1">
-              <div class="flipbook-spread ${animCls} relative grid grid-cols-1 md:grid-cols-2 rounded-sm bg-[#FAF8F4] overflow-hidden border border-stone-300/80">
-                <div
-                  onclick="changePdfFlipSpread(-1, ${totalSpreads})"
-                  class="book-spine-shadow-left relative flex flex-col justify-between border-b md:border-b-0 md:border-r border-stone-400/50 bg-[#FAF8F4] cursor-pointer group/leftpage select-none"
-                  title="이전 페이지로 넘기기"
-                >
-                  <div class="w-full aspect-[3/4] bg-[#FAF8F4] flex items-center justify-center overflow-hidden">
-                    <img
-                      src="${escapeHtml(leftPdfPage.dataUrl)}"
-                      alt="${escapeHtml(book.title)} ${leftPdfPage.pageNum}쪽"
-                      class="w-full h-full object-contain mix-blend-multiply"
-                    />
-                  </div>
-                  <div class="px-3.5 py-2 flex items-center justify-between text-[11px] text-stone-500 border-t border-stone-200/60">
-                    <span class="group-hover/leftpage:text-stone-950 transition-colors">← 이전 장</span>
-                    <span class="font-medium text-stone-600">${leftPdfPage.pageNum}</span>
-                  </div>
-                </div>
-
-                <div
-                  onclick="changePdfFlipSpread(1, ${totalSpreads})"
-                  class="book-spine-shadow-right relative flex flex-col justify-between bg-[#FCFBF8] cursor-pointer group/rightpage select-none"
-                  title="다음 페이지로 넘기기"
-                >
-                  ${
-                    rightPdfPage
-                      ? `
-                    <div class="w-full aspect-[3/4] bg-[#FCFBF8] flex items-center justify-center overflow-hidden">
-                      <img
-                        src="${escapeHtml(rightPdfPage.dataUrl)}"
-                        alt="${escapeHtml(book.title)} ${rightPdfPage.pageNum}쪽"
-                        class="w-full h-full object-contain mix-blend-multiply"
-                      />
-                    </div>
-                    <div class="px-3.5 py-2 flex items-center justify-between text-[11px] text-stone-500 border-t border-stone-200/60">
-                      <span class="font-medium text-stone-600">${rightPdfPage.pageNum}</span>
-                      <span class="group-hover/rightpage:text-stone-950 transition-colors">다음 장 →</span>
-                    </div>
-                  `
-                      : `
-                    <div class="aspect-[3/4] bg-[#FAF8F4] flex flex-col items-center justify-center text-center p-6">
-                      <p class="font-serif-kr text-sm font-bold text-stone-800 mb-1">미리보기 마지막 면</p>
-                      <p class="text-xs text-stone-500">전체 본문은 호라이즌프레스 스토어에서 만나보실 수 있습니다.</p>
-                    </div>
-                  `
-                  }
-                </div>
+            <div id="heyzine-book-shell" class="heyzine-book-shell flipbook-stage rounded-xl border border-stone-200/90 py-6 px-3 sm:px-6 overflow-hidden">
+              <div id="heyzine-zoom-wrapper" class="heyzine-book-wrapper relative" style="transform: scale(${state.pdfFlipZoom || 1});">
+                <div class="heyzine-spine-overlay"></div>
+                <div id="heyzine-pageflip-mount"></div>
               </div>
             </div>
 
@@ -2246,29 +2378,45 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
               <div class="flex items-center gap-2">
                 <button
                   type="button"
-                  onclick="changePdfFlipSpread(-1, ${totalSpreads})"
-                  ${safeIdx === 0 ? 'disabled' : ''}
-                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  onclick="stepHeyzinePage(-1)"
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
                 >
                   ← 이전 장
                 </button>
                 <button
                   type="button"
-                  onclick="changePdfFlipSpread(1, ${totalSpreads})"
-                  ${safeIdx >= totalSpreads - 1 ? 'disabled' : ''}
-                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+                  onclick="stepHeyzinePage(1)"
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
                 >
                   다음 장 →
                 </button>
               </div>
 
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onclick="setDetailTab('wiki')"
-                  class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                  onclick="adjustHeyzineZoom(-0.1)"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                  title="축소"
                 >
-                  위키 자료실 보기 →
+                  −
+                </button>
+                <span id="heyzine-zoom-label" class="px-2 text-[11px] font-medium text-stone-600">${zoomPct}%</span>
+                <button
+                  type="button"
+                  onclick="adjustHeyzineZoom(0.1)"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                  title="확대"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onclick="toggleHeyzineFullscreen()"
+                  class="ml-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                  title="전체화면"
+                >
+                  전체화면
                 </button>
               </div>
             </div>
