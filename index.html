@@ -1110,6 +1110,980 @@
       }
     ];
 
+    const state = {
+      view: 'catalog',
+      aboutFilter: '전체',
+      selectedCategory: '전체',
+      searchQuery: '',
+      isComposing: false,
+      selectedBookId: archiveBooks[0] ? archiveBooks[0].id : null,
+      catalogTickerIndexByBook: {},
+      activeChapterId: null,
+      activeSectionId: null,
+      activeMaterialKey: null,
+      detailTab: 'preview',
+      previewSpreadIndex: 0,
+      pdfFlipSpreadIndex: 0,
+      pdfFlipPageIndex: 0,
+      pdfFlipZoom: 1,
+      pdfFlipAnimDir: null,
+      pdfFlipCache: {},
+      customPdfByBook: {},
+      dataSource: 'default'
+    };
+
+    function navigateToAbout() {
+      destroyStPageFlip();
+      state.view = 'about';
+      state.activeSectionId = null;
+      safeUpdateHash('#about');
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function setAboutFilter(filterName) {
+      state.aboutFilter = filterName;
+      renderApp();
+    }
+
+    function safeUpdateHash(newHash) {
+      try {
+        if (window.location.hash !== newHash) {
+          window.history.replaceState(null, '', newHash);
+        }
+      } catch (_e) {}
+    }
+
+    function navigateToCatalog() {
+      destroyStPageFlip();
+      state.view = 'catalog';
+      state.activeSectionId = null;
+      state.activeChapterId = null;
+      state.activeMaterialKey = null;
+      safeUpdateHash('#catalog');
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function navigateToBook(bookId, sectionId = null) {
+      destroyStPageFlip();
+      state.pdfFlipPageIndex = 0;
+      state.pdfFlipZoom = 1;
+      const book = archiveBooks.find((b) => b.id === bookId) || archiveBooks[0];
+      if (!book) return;
+
+      state.view = 'detail';
+      state.selectedBookId = book.id;
+      state.previewSpreadIndex = 0;
+      state.pdfFlipSpreadIndex = 0;
+      state.pdfFlipAnimDir = null;
+      state.detailTab = sectionId ? 'wiki' : 'preview';
+
+      state.activeSectionId = sectionId || null;
+      state.activeChapterId = null;
+      state.activeMaterialKey = null;
+
+      const hashTarget = sectionId
+        ? `#book/${encodeURIComponent(book.id)}/${encodeURIComponent(sectionId)}`
+        : `#book/${encodeURIComponent(book.id)}`;
+      safeUpdateHash(hashTarget);
+
+      renderApp();
+
+      if (sectionId) {
+        setTimeout(() => scrollToSection(sectionId, true), 80);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    function setDetailTab(tab) {
+      const nextTab = tab === 'wiki' ? 'wiki' : 'preview';
+      if (nextTab === 'wiki') {
+        destroyStPageFlip();
+      }
+      state.detailTab = nextTab;
+      if (nextTab === 'preview') {
+        state.activeSectionId = null;
+        state.activeChapterId = null;
+        state.activeMaterialKey = null;
+      }
+      if (state.selectedBookId) {
+        safeUpdateHash(`#book/${encodeURIComponent(state.selectedBookId)}/${nextTab}`);
+      }
+      renderApp();
+    }
+
+    function changePreviewSpread(delta, totalSpreads) {
+      const nextIdx = Math.max(0, Math.min(totalSpreads - 1, state.previewSpreadIndex + delta));
+      if (nextIdx === state.previewSpreadIndex) return;
+      state.previewSpreadIndex = nextIdx;
+      renderApp();
+    }
+
+    function handleCustomPdfUpload(inputEl, bookId) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      if (state.customPdfByBook[bookId] && state.customPdfByBook[bookId].url) {
+        try {
+          URL.revokeObjectURL(state.customPdfByBook[bookId].url);
+        } catch (_e) {}
+      }
+      const blobUrl = URL.createObjectURL(file);
+      state.customPdfByBook[bookId] = {
+        name: file.name,
+        url: blobUrl
+      };
+      state.detailTab = 'preview';
+      renderApp();
+      showToast(`미리보기 PDF가 연결되었습니다: ${file.name}`);
+    }
+
+    function clearCustomPdf(bookId) {
+      if (state.customPdfByBook[bookId] && state.customPdfByBook[bookId].url) {
+        try {
+          URL.revokeObjectURL(state.customPdfByBook[bookId].url);
+        } catch (_e) {}
+      }
+      delete state.customPdfByBook[bookId];
+      renderApp();
+    }
+
+    function highlightRightSection(_sectionId) {
+      document.querySelectorAll('[id^="sec-"]').forEach((el) => {
+        el.classList.remove('ring-2', 'ring-stone-900', 'ring-stone-800', 'ring-offset-2');
+      });
+    }
+
+    function scrollToSection(sectionId, smooth = true) {
+      if (state.detailTab !== 'wiki') {
+        state.detailTab = 'wiki';
+        state.activeSectionId = sectionId;
+        const secBtn = document.querySelector(`[data-nav-section="${sectionId}"]`);
+        const parentChapBtn = secBtn ? secBtn.closest('div')?.querySelector('[data-nav-chapter]') : null;
+        if (parentChapBtn) state.activeChapterId = parentChapBtn.getAttribute('data-nav-chapter');
+        syncChapterActiveIndicators();
+        renderApp();
+        setTimeout(() => {
+          const el = document.getElementById(`sec-${sectionId}`);
+          if (el) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+          highlightRightSection(sectionId);
+        }, 60);
+        return;
+      }
+      state.activeSectionId = sectionId;
+      const el = document.getElementById(`sec-${sectionId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+      }
+      updateActiveNavHighlight(sectionId);
+      highlightRightSection(sectionId);
+      const firstCard = el ? el.querySelector('[id^="mat-"]') : null;
+      if (firstCard) applySimulatedCardHover(firstCard);
+    }
+
+    function highlightLeftMaterialOnHover(matKey, isHover) {
+      const btn = document.querySelector(`[data-nav-material="${matKey}"]`);
+      if (!btn) return;
+      const dot = btn.querySelector('[data-material-dot]');
+      if (dot) {
+        dot.classList.toggle('opacity-100', isHover);
+        dot.classList.toggle('opacity-0', !isHover);
+      }
+      btn.classList.toggle('bg-stone-100/90', isHover);
+      btn.classList.toggle('text-stone-950', isHover);
+    }
+
+    function syncMaterialActiveDots() {
+      document.querySelectorAll('[data-nav-material]').forEach((btn) => {
+        const key = btn.getAttribute('data-nav-material');
+        const isAct = Boolean(state.activeMaterialKey) && state.activeMaterialKey === key;
+        btn.classList.toggle('font-semibold', isAct);
+        btn.classList.toggle('text-stone-950', isAct);
+      });
+    }
+
+    function clearSimulatedCardHover() {
+      document.querySelectorAll('[data-sim-hover="true"]').forEach((el) => {
+        el.removeAttribute('data-sim-hover');
+        el.classList.remove('border-stone-900/45', 'shadow-md', '-translate-y-0.5');
+        const dot = el.querySelector('[data-card-title-dot]');
+        if (dot) {
+          dot.classList.remove('opacity-100');
+          dot.classList.add('opacity-0');
+        }
+      });
+    }
+
+    function applySimulatedCardHover(cardEl) {
+      clearSimulatedCardHover();
+      if (!cardEl) return;
+      cardEl.setAttribute('data-sim-hover', 'true');
+      cardEl.classList.add('border-stone-900/45', 'shadow-md', '-translate-y-0.5');
+      const dot = cardEl.querySelector('[data-card-title-dot]');
+      if (dot) {
+        dot.classList.remove('opacity-0');
+        dot.classList.add('opacity-100');
+      }
+      setTimeout(() => {
+        if (cardEl.getAttribute('data-sim-hover') === 'true') {
+          clearSimulatedCardHover();
+        }
+      }, 1500);
+    }
+
+    function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
+      state.activeSectionId = sectionId;
+      state.activeMaterialKey = `${sectionId}-${matIdx}`;
+      syncMaterialActiveDots();
+      if (state.detailTab !== 'wiki') {
+        state.detailTab = 'wiki';
+        renderApp();
+        setTimeout(() => scrollToMaterialCard(sectionId, matIdx, smooth), 60);
+        return;
+      }
+
+      const targetCard = document.getElementById(`mat-${sectionId}-${matIdx}`);
+      const targetSec = document.getElementById(`sec-${sectionId}`);
+      const scrollTarget = targetCard || targetSec;
+
+      if (scrollTarget) {
+        scrollTarget.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+        if (targetCard) {
+          applySimulatedCardHover(targetCard);
+        }
+      }
+      updateActiveNavHighlight(sectionId);
+    }
+
+    function updateActiveNavHighlight(sectionId) {
+      document.querySelectorAll('[data-nav-section]').forEach((btn) => {
+        const isCurrent = Boolean(sectionId) && !state.activeMaterialKey && btn.getAttribute('data-nav-section') === sectionId;
+        const hasMaterials = btn.getAttribute('data-has-materials') === 'true';
+
+        btn.className = 'group/sec w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors flex items-start justify-between gap-2 cursor-pointer ' + (
+          isCurrent
+            ? 'text-stone-950 font-semibold'
+            : hasMaterials
+            ? 'text-stone-800 hover:text-stone-950'
+            : 'text-stone-400 hover:text-stone-600'
+        );
+      });
+    }
+
+    function syncChapterActiveIndicators() {
+      document.querySelectorAll('[data-nav-chapter]').forEach((btn) => {
+        const chId = btn.getAttribute('data-nav-chapter');
+        const isActive = Boolean(state.activeChapterId) && state.activeChapterId === chId;
+        btn.classList.toggle('text-stone-950', isActive);
+      });
+
+      document.querySelectorAll('[data-chap-card]').forEach((card) => {
+        card.classList.remove('border-2', 'border-stone-950');
+        if (!card.classList.contains('border')) card.classList.add('border');
+        if (!card.classList.contains('border-stone-200/90')) card.classList.add('border-stone-200/90');
+      });
+    }
+
+    function scrollToChapter(chIdx) {
+      const targetId = `chap-${chIdx}`;
+      state.activeChapterId = targetId;
+      state.activeSectionId = null;
+      state.activeMaterialKey = null;
+      syncMaterialActiveDots();
+
+      if (state.detailTab !== 'wiki') {
+        state.detailTab = 'wiki';
+        renderApp();
+        setTimeout(() => {
+          syncChapterActiveIndicators();
+          updateActiveNavHighlight(null);
+          const el = document.getElementById(targetId);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+        return;
+      }
+
+      syncChapterActiveIndicators();
+      updateActiveNavHighlight(null);
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function selectChapterFromRight(chIdx, shouldScroll = false) {
+      const targetId = `chap-${chIdx}`;
+      state.activeChapterId = targetId;
+      state.activeSectionId = null;
+      syncChapterActiveIndicators();
+      updateActiveNavHighlight(null);
+      if (shouldScroll) {
+        const el = document.getElementById(targetId);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function selectSectionFromRight(chIdx, sectionId) {
+      state.activeChapterId = `chap-${chIdx}`;
+      state.activeSectionId = sectionId;
+      syncChapterActiveIndicators();
+      updateActiveNavHighlight(sectionId);
+    }
+
+    function handleTocClick(sectionId, hasMaterials) {
+      if (hasMaterials) {
+        scrollToSection(sectionId, true);
+      } else {
+        state.activeSectionId = sectionId;
+        updateActiveNavHighlight(sectionId);
+        showToast('해당 절에는 아직 등록된 보충 자료가 없습니다.');
+      }
+    }
+
+    function hasExtraModalContent(mat) {
+      const descLen = (mat.description || '').trim().length;
+      return descLen > 90 || Boolean(mat.quoteText) || Boolean(mat.chartData);
+    }
+
+    function openImageLightbox(encodedUrl, title = '') {
+      let imgUrl = '';
+      try {
+        imgUrl = decodeURIComponent(encodedUrl);
+      } catch (_e) {
+        imgUrl = encodedUrl || '';
+      }
+      const safe = sanitizeUrl(imgUrl, '');
+      if (!safe) return;
+
+      const existing = document.getElementById('wiki-image-lightbox');
+      if (existing) existing.remove();
+
+      const modal = document.createElement('div');
+      modal.id = 'wiki-image-lightbox';
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-[2px]';
+      modal.onclick = (e) => {
+        if (e.target === modal) modal.remove();
+      };
+
+      const imgSrc =
+        safe.startsWith('http://') ||
+        safe.startsWith('https://') ||
+        safe.startsWith('blob:') ||
+        safe.startsWith('data:')
+          ? safe
+          : encodeURI(safe);
+
+      modal.innerHTML = `
+        <div class="relative max-w-5xl max-h-[90vh] bg-white rounded-2xl p-3 sm:p-4 shadow-2xl border border-stone-200 flex flex-col items-center" onclick="event.stopPropagation()">
+          <div class="w-full flex items-center justify-between gap-3 pb-2.5 mb-2 border-b border-stone-100">
+            <span class="text-xs font-semibold text-stone-700 truncate">${escapeHtml(title || '자료 이미지')}</span>
+            <button
+              type="button"
+              onclick="document.getElementById('wiki-image-lightbox')?.remove()"
+              class="px-2.5 py-1 rounded-lg text-xs font-semibold text-stone-600 hover:bg-stone-100 hover:text-stone-950 cursor-pointer"
+            >
+              닫기 ✕
+            </button>
+          </div>
+          <img
+            src="${escapeHtml(imgSrc)}"
+            alt="${escapeHtml(title || '자료 이미지')}"
+            class="max-h-[78vh] w-auto max-w-full object-contain rounded-lg"
+          />
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
+    function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
+      const directUrl = `#book/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
+      const externalLinks = parseExternalLinks(
+        mat.externalLinks ?? mat.external_links ?? mat.links ?? mat.externalUrl ?? mat.external_url ?? ''
+      );
+      const showDetailBtn = hasExtraModalContent(mat);
+      const isMemoType = mat.type === 'memo';
+
+      return `
+        <article
+          id="mat-${escapeHtml(sectionId)}-${matIdx}"
+          onmouseenter="clearSimulatedCardHover(); highlightLeftMaterialOnHover('${escapeHtml(sectionId)}-${matIdx}', true)"
+          onmouseleave="highlightLeftMaterialOnHover('${escapeHtml(sectionId)}-${matIdx}', false)"
+          class="group/matcard bg-white border border-stone-200/90 rounded-xl p-5 shadow-xs hover:border-stone-900/45 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center pl-[14px]">
+              ${
+                mat.page
+                  ? `<span class="py-0.5 rounded-md text-xs font-semibold ${bookTheme.pageTag}">${escapeHtml(mat.page)}</span>`
+                  : ''
+              }
+            </div>
+            <button
+              type="button"
+              onclick="copyDirectLink('${directUrl}')"
+              class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+            >
+              구간 링크 복사
+            </button>
+          </div>
+
+          <h4 class="text-base font-bold text-stone-900 mb-1.5 flex items-center gap-2">
+            <span data-card-title-dot class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover/matcard:opacity-100 transition-opacity"></span>
+            <span>${escapeHtml(mat.title)}</span>
+          </h4>
+          ${
+            mat.description
+              ? `<p class="pl-[14px] text-sm text-stone-600 leading-relaxed mb-4 whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>`
+              : ''
+          }
+
+          ${
+            mat.quoteText
+              ? isMemoType
+                ? `<div class="mb-4 px-4 py-3.5 rounded-xl border border-l-4 ${bookTheme.memoBg} text-sm text-stone-800 leading-relaxed whitespace-pre-line">${escapeHtml(String(mat.quoteText).trim())}</div>`
+                : `<blockquote class="mb-4 px-5 py-4 rounded-xl border border-l-4 ${bookTheme.quoteBg} text-stone-800 relative"><div class="flex items-start gap-2.5"><span class="font-serif-kr text-2xl leading-none ${bookTheme.quoteMark} select-none shrink-0 mt-0.5">“</span><div class="font-serif-kr text-[13px] leading-[1.8] text-stone-800 whitespace-pre-line">${escapeHtml(String(mat.quoteText).trim())}</div></div></blockquote>`
+              : ''
+          }
+
+          ${
+            mat.chartData
+              ? `
+            <div class="mb-4 overflow-x-auto border border-stone-200 rounded-lg">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead class="bg-stone-50 text-stone-700 border-b border-stone-200">
+                  <tr>
+                    ${mat.chartData.headers.map((h) => `<th class="py-2.5 px-3 font-semibold">${escapeHtml(h)}</th>`).join('')}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-stone-100 text-stone-700">
+                  ${mat.chartData.rows
+                    .map(
+                      (row) => `
+                    <tr>
+                      ${row.map((cell, idx) => `<td class="py-2 px-3 ${idx === 0 ? 'font-medium text-stone-900' : ''}">${escapeHtml(cell)}</td>`).join('')}
+                    </tr>
+                  `
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          `
+              : ''
+          }
+
+          ${
+            (() => {
+              const rawImgSource =
+                mat.images ?? mat.imageUrls ?? mat.image_urls ?? mat.imageUrl ?? mat.image ?? null;
+              const matImages = extractMaterialImages(rawImgSource);
+              if (matImages.length === 0) return '';
+
+              if (matImages.length === 1) {
+                const rawImg = matImages[0];
+                const imgSrc =
+                  rawImg.startsWith('http://') ||
+                  rawImg.startsWith('https://') ||
+                  rawImg.startsWith('blob:') ||
+                  rawImg.startsWith('data:')
+                    ? rawImg
+                    : encodeURI(rawImg);
+                const encUrl = encodeURIComponent(rawImg);
+                const encTitle = escapeHtml(`${mat.title || '자료'} (1)`);
+
+                return `
+                  <div class="mb-3.5 pl-[14px]">
+                    <img
+                      src="${escapeHtml(imgSrc)}"
+                      alt="${encTitle}"
+                      loading="lazy"
+                      onclick="event.stopPropagation(); openImageLightbox('${encUrl}', '${encTitle}')"
+                      class="max-w-full max-h-[260px] w-auto h-auto rounded-xl border border-stone-200/90 object-contain cursor-zoom-in transition-opacity hover:opacity-95"
+                      onerror="this.parentElement.style.display='none';"
+                    />
+                  </div>
+                `;
+              }
+
+              return `
+                <div class="mb-3.5 pl-[14px] grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  ${matImages
+                    .map((rawImg, imgIdx) => {
+                      const imgSrc =
+                        rawImg.startsWith('http://') ||
+                        rawImg.startsWith('https://') ||
+                        rawImg.startsWith('blob:') ||
+                        rawImg.startsWith('data:')
+                          ? rawImg
+                          : encodeURI(rawImg);
+                      const encUrl = encodeURIComponent(rawImg);
+                      const encTitle = escapeHtml(`${mat.title || '자료'} (${imgIdx + 1})`);
+                      return `
+                        <div
+                          onclick="event.stopPropagation(); openImageLightbox('${encUrl}', '${encTitle}')"
+                          class="group/img relative rounded-xl overflow-hidden border border-stone-200/90 bg-stone-50/70 max-h-[220px] flex items-center justify-center cursor-zoom-in"
+                        >
+                          <img
+                            src="${escapeHtml(imgSrc)}"
+                            alt="${encTitle}"
+                            loading="lazy"
+                            class="max-h-[220px] w-auto max-w-full object-contain transition-transform duration-200 group-hover/img:scale-[1.01]"
+                            onerror="this.parentElement.style.display='none';"
+                          />
+                        </div>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              `;
+            })()
+          }
+
+          ${
+            showDetailBtn || externalLinks.length > 0
+              ? `
+            <div class="pl-[14px] flex flex-wrap items-center gap-2">
+              ${externalLinks
+                .map(
+                  (linkItem) => `
+                <a
+                  href="${escapeHtml(linkItem.url)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                >
+                  ${escapeHtml(linkItem.label)} ↗
+                </a>
+              `
+                )
+                .join('')}
+            </div>
+          `
+              : ''
+          }
+        </article>
+      `;
+    }
+
+    function openMaterialModal(encodedPayload) {
+      let mat = null;
+      try {
+        mat = JSON.parse(decodeURIComponent(encodedPayload));
+      } catch (_e) {
+        showToast('자료를 불러오는 중 오류가 발생했습니다.');
+        return;
+      }
+
+      const currentBook = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
+      const bookTheme = resolveBookTheme(currentBook);
+
+      const existing = document.getElementById('material-modal');
+      if (existing) existing.remove();
+
+      const modal = document.createElement('div');
+      modal.id = 'material-modal';
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60';
+      modal.onclick = (e) => {
+        if (e.target === modal) modal.remove();
+      };
+
+      const externalLinks = parseExternalLinks(
+        mat.externalLinks ?? mat.external_links ?? mat.links ?? mat.externalUrl ?? mat.external_url ?? ''
+      );
+
+      const blocks = [];
+      if (mat.quoteText) {
+        blocks.push(
+          `<div class="mt-4 p-4 rounded-xl border border-l-4 ${mat.type === 'memo' ? bookTheme.memoBg : bookTheme.quoteBg} text-sm text-stone-800 whitespace-pre-line leading-relaxed">${escapeHtml(String(mat.quoteText).trim())}</div>`
+        );
+      }
+      if (mat.chartData) {
+        blocks.push(`
+          <div class="mt-4 overflow-x-auto border border-stone-200 rounded-lg">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead class="bg-stone-50 text-stone-700 border-b border-stone-200">
+                <tr>${mat.chartData.headers.map((h) => `<th class="py-2 px-3 font-semibold">${escapeHtml(h)}</th>`).join('')}</tr>
+              </thead>
+              <tbody class="divide-y divide-stone-100 text-stone-700">
+                ${mat.chartData.rows.map((r) => `<tr>${r.map((c) => `<td class="py-2 px-3">${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        `);
+      }
+      const extraBody = blocks.join('');
+
+      modal.innerHTML = `
+        <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 shadow-2xl border border-stone-200">
+          <div class="flex items-start justify-between gap-4 pb-4 border-b border-stone-100">
+            <div>
+              ${
+                mat.page
+                  ? `
+                <div class="flex items-center gap-2 mb-2">
+                  <span class="inline-block text-xs font-semibold px-2 py-0.5 rounded border ${bookTheme.pageTag}">${escapeHtml(mat.page)}</span>
+                </div>
+              `
+                  : ''
+              }
+              <h3 class="text-lg font-bold text-stone-900">${escapeHtml(mat.title)}</h3>
+            </div>
+            <button
+              type="button"
+              onclick="document.getElementById('material-modal')?.remove()"
+              class="px-2.5 py-1 rounded-lg text-sm text-stone-500 hover:bg-stone-100 hover:text-stone-900 cursor-pointer"
+              aria-label="닫기"
+            >
+              ✕
+            </button>
+          </div>
+          ${mat.description ? `<p class="mt-4 text-sm text-stone-700 leading-relaxed whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>` : ''}
+          ${extraBody}
+          <div class="mt-6 flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-stone-100">
+            ${externalLinks
+              .map(
+                (linkItem) =>
+                  `<a href="${escapeHtml(linkItem.url)}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50">${escapeHtml(linkItem.label)} ↗</a>`
+              )
+              .join('')}
+            <button
+              type="button"
+              onclick="document.getElementById('material-modal')?.remove()"
+              class="px-4 py-2 rounded-lg text-xs font-semibold ${bookTheme.primaryBtn} cursor-pointer"
+            >
+              닫기
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(modal);
+    }
+
+    function copyDirectLink(hashTarget) {
+      const fullUrl = `${window.location.origin}${window.location.pathname}${hashTarget}`;
+      let copied = false;
+      try {
+        const tempInput = document.createElement('textarea');
+        tempInput.value = fullUrl;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(tempInput);
+      } catch (_e) {
+        copied = false;
+      }
+      showToast(copied ? '바로가기 링크가 복사되었습니다.' : `링크: ${fullUrl}`);
+    }
+
+    function showToast(message) {
+      const existing = document.getElementById('archive-toast');
+      if (existing) existing.remove();
+
+      const toast = document.createElement('div');
+      toast.id = 'archive-toast';
+      toast.className = 'fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-stone-900 text-white text-xs font-medium shadow-lg border border-white/15';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+
+      setTimeout(() => {
+        toast.remove();
+      }, 2400);
+    }
+
+    function getFilteredBooks() {
+      const q = state.searchQuery.trim().toLowerCase();
+
+      return archiveBooks.filter((book) => {
+        const matchesCat = state.selectedCategory === '전체' || book.category === state.selectedCategory;
+        if (!matchesCat) return false;
+        if (!q) return true;
+
+        const inBook =
+          book.title.toLowerCase().includes(q) ||
+          book.subtitle.toLowerCase().includes(q) ||
+          book.authors.toLowerCase().includes(q) ||
+          book.summary.toLowerCase().includes(q);
+
+        const inSections = book.chapters.some((ch) =>
+          ch.sections.some(
+            (sec) =>
+              sec.title.toLowerCase().includes(q) ||
+              (sec.pageRange && sec.pageRange.toLowerCase().includes(q)) ||
+              sec.materials.some(
+                (m) =>
+                  m.title.toLowerCase().includes(q) ||
+                  (m.page && m.page.toLowerCase().includes(q)) ||
+                  m.description.toLowerCase().includes(q)
+              )
+          )
+        );
+
+        return inBook || inSections;
+      });
+    }
+
+    function renderCatalogGridHtml(filteredBooks) {
+      if (filteredBooks.length === 0) {
+        return `
+          <div class="bg-white border border-stone-200 rounded-2xl p-10 text-center">
+            <p class="text-base font-semibold text-stone-900 mb-1">검색 조건에 맞는 도서나 자료가 없습니다.</p>
+            <p class="text-sm text-stone-500 mb-4">다른 검색어를 입력하거나 전체 카테고리를 선택해 보세요.</p>
+            <button
+              type="button"
+              onclick="resetCatalogFilters()"
+              class="px-4 py-2 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+            >
+              필터 초기화
+            </button>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-7">
+          ${filteredBooks
+            .map((book) => {
+              const bookTheme = resolveBookTheme(book);
+              const allSections = book.chapters.flatMap((ch) => ch.sections);
+              const totalCount = getTotalMaterialCount(book);
+              const allMaterialsNewestFirst = allSections
+                .flatMap((sec) =>
+                  (sec.materials || []).map((mat) => ({
+                    sectionId: sec.id,
+                    pageLabel: mat.page || sec.pageRange,
+                    title: mat.title
+                  }))
+                )
+                .reverse();
+              const recentUpdates = allMaterialsNewestFirst;
+
+              return `
+                <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
+                  <div>
+                    <div class="cursor-pointer" onclick="navigateToBook('${book.id}')">
+                      ${renderBookCover(book, 'card')}
+                    </div>
+
+                    <div class="mt-4 cursor-pointer" onclick="navigateToBook('${book.id}')">
+                      <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
+                        <span class="font-medium ${bookTheme.accentText}">${escapeHtml(book.category)}</span>
+                        <span>${escapeHtml(book.pubDate)}</span>
+                      </div>
+                      <h2 class="font-serif-kr text-lg sm:text-xl font-bold text-stone-900 mt-1 hover:underline">
+                        ${escapeHtml(book.title)}
+                      </h2>
+                      <p class="text-xs text-stone-600 mt-1 line-clamp-1">${escapeHtml(book.subtitle)}</p>
+                      <p class="text-xs text-stone-500 mt-1.5 line-clamp-1">${escapeHtml(book.authors)}</p>
+                    </div>
+
+                    <div class="mt-4 pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500">
+                      <span class="font-bold tracking-wide text-stone-600">위키 자료 하이라이트</span>
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${bookTheme.badgeBg}">
+                        <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
+                        자료 총 ${totalCount}건
+                      </span>
+                    </div>
+
+                    <div
+                      data-wiki-ticker-card="${escapeHtml(book.id)}"
+                      onmouseenter="setCatalogTickerPaused('${escapeHtml(book.id)}', true)"
+                      onmouseleave="setCatalogTickerPaused('${escapeHtml(book.id)}', false)"
+                      class="mt-3 bg-stone-50/90 border border-stone-200/70 rounded-xl px-3.5 py-2.5 min-h-[42px] flex items-center"
+                    >
+                      ${
+                        recentUpdates.length > 0
+                          ? (() => {
+                              const rawIdx = state.catalogTickerIndexByBook[book.id] || 0;
+                              const safeIdx = rawIdx % recentUpdates.length;
+                              const activeItem = recentUpdates[safeIdx];
+                              return `
+                        <button
+                          type="button"
+                          data-wiki-ticker-btn="${escapeHtml(book.id)}"
+                          onclick="navigateToBook('${book.id}', '${activeItem.sectionId}')"
+                          class="wiki-ticker-item w-full text-left flex items-center justify-between gap-2.5 group cursor-pointer"
+                        >
+                          <span class="flex items-center gap-2 min-w-0">
+                            <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.highlightDotActive}"></span>
+                            <span data-ticker-title class="text-xs font-medium text-stone-800 group-hover:text-stone-950 group-hover:underline truncate">
+                              ${escapeHtml(activeItem.title)}
+                            </span>
+                          </span>
+                          <span class="flex items-center gap-1.5 shrink-0">
+                            <span data-ticker-page class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${bookTheme.pageTag}">
+                              ${escapeHtml(activeItem.pageLabel)}
+                            </span>
+                            ${
+                              recentUpdates.length > 1
+                                ? `<span data-ticker-count class="text-[10px] font-medium text-stone-400 tabular-nums">${safeIdx + 1}/${recentUpdates.length}</span>`
+                                : ''
+                            }
+                          </span>
+                        </button>
+                      `;
+                            })()
+                          : `<p class="text-xs text-stone-400">등록된 보충 자료가 준비 중입니다.</p>`
+                      }
+                    </div>
+                  </div>
+
+                  <div class="mt-5 pt-4 border-t border-stone-100">
+                    <div class="flex items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onclick="navigateToBook('${book.id}')"
+                        class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold ${bookTheme.hoverTintBtn} transition-colors cursor-pointer"
+                      >
+                        자세히 보기
+                      </button>
+                      <a
+                        href="${escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK))}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="py-2.5 px-3.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                      >
+                        도서 구매 ↗
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      `;
+    }
+
+    function renderCatalogView() {
+      const categories = ['전체', ...Array.from(new Set(archiveBooks.map((b) => b.category)))];
+      const filteredBooks = getFilteredBooks();
+
+      return `
+        <section class="border-b border-stone-200/80 bg-[#F2EFE9]">
+          <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div>
+                <p class="font-serif-kr text-[clamp(1.08rem,5.1vw,1.875rem)] font-bold tracking-tight text-stone-900 whitespace-nowrap">
+                  Take heart and look to the horizon!
+                </p>
+                <p class="mt-2.5 text-sm sm:text-base text-stone-600 leading-relaxed max-w-2xl">
+                  때로는 깊게, 때로는 넓게.<br />
+                  호라이즌프레스가 DROP한 도서에 미처 담지 못한 다양한 자료를 위키 자료실에서 확인하세요.
+                </p>
+              </div>
+              <div class="w-full md:w-72 shrink-0">
+                <label for="catalog-search" class="sr-only">도서 및 자료 검색</label>
+                <input
+                  id="catalog-search"
+                  type="search"
+                  value="${escapeHtml(state.searchQuery)}"
+                  oncompositionstart="handleSearchCompositionStart()"
+                  oncompositionend="handleSearchCompositionEnd(this.value)"
+                  oninput="handleSearchInput(this.value)"
+                  placeholder="도서명, 저자, 페이지, 키워드 검색"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
+                />
+              </div>
+            </div>
+
+            <div class="mt-6 flex flex-wrap items-center gap-2">
+              ${categories
+                .map((cat) => {
+                  const active = state.selectedCategory === cat;
+                  return `
+                    <button
+                      type="button"
+                      onclick="handleSelectCategory('${escapeHtml(cat)}')"
+                      class="px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-stone-900 text-white'
+                          : 'bg-white text-stone-700 border border-stone-200 hover:border-stone-400'
+                      }"
+                    >
+                      ${escapeHtml(cat)}
+                    </button>
+                  `;
+                })
+                .join('')}
+            </div>
+          </div>
+        </section>
+
+        <section id="catalog-results-section" class="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+          ${renderCatalogGridHtml(filteredBooks)}
+        </section>
+      `;
+    }
+
+    function openGeneralfoxReader(itemId) {
+      const item = TRANSLATION_ARCHIVE_ITEMS.find((x) => x.id === itemId);
+      if (!item) return;
+
+      const existing = document.getElementById('generalfox-reader-modal');
+      if (existing) existing.remove();
+
+      const modal = document.createElement('div');
+      modal.id = 'generalfox-reader-modal';
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]';
+      modal.onclick = (e) => {
+        if (e.target === modal) modal.remove();
+      };
+
+      const safeUrl = sanitizeUrl(item.url, MORE_READING_URL);
+
+      modal.innerHTML = `
+        <div class="bg-[#F2EFE9] rounded-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 sm:p-8 shadow-2xl border border-stone-300 text-stone-900">
+          <div class="flex items-start justify-between gap-4 pb-4 border-b border-stone-200/90">
+            <div>
+              <div class="flex items-center gap-2 text-xs text-stone-500 mb-2">
+                <span class="px-2 py-0.5 rounded bg-stone-900 text-white font-semibold">${escapeHtml(item.kind)}</span>
+                <span>${escapeHtml(item.year)}</span>
+                <span>·</span>
+                <span>${escapeHtml(item.author)}</span>
+              </div>
+              <h3 class="font-serif-kr text-xl font-bold text-stone-900 leading-snug">${escapeHtml(item.title)}</h3>
+            </div>
+            <button
+              type="button"
+              onclick="document.getElementById('generalfox-reader-modal')?.remove()"
+              class="px-2.5 py-1 rounded-lg text-sm text-stone-500 hover:bg-stone-200/70 hover:text-stone-900 cursor-pointer"
+              aria-label="닫기"
+            >
+              ✕
+            </button>
+          </div>
+
+          <p class="mt-4 text-sm text-stone-600 leading-relaxed">${escapeHtml(item.summary)}</p>
+
+          <div class="mt-5 p-5 rounded-xl bg-white/90 border border-stone-200/90">
+            <p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] whitespace-pre-line">${escapeHtml(item.excerpt)}</p>
+          </div>
+
+          <div class="mt-6 pt-4 border-t border-stone-200/90 flex flex-wrap items-center justify-between gap-3">
+            <a
+              href="${escapeHtml(safeUrl)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-xs font-medium text-stone-500 hover:text-stone-900 underline underline-offset-4"
+            >
+              generalfox.kr 새 창에서 열기 ↗
+            </a>
+            <button
+              type="button"
+              onclick="document.getElementById('generalfox-reader-modal')?.remove()"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+            >
+              닫기
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(modal);
+    }
+
     function renderAboutView() {
       return `
         <section class="border-b border-stone-200/80 bg-[#F2EFE9]">
@@ -2732,6 +3706,7 @@
                 const r = data[idx];
                 const g = data[idx + 1];
                 const b = data[idx + 2];
+                // 투명 픽셀이 아니고 거의 순백/배경 여백이 아닌 실제 심볼 픽셀 탐색
                 const isNearWhiteBg = r > 246 && g > 246 && b > 246 && alpha > 240;
                 if (alpha > 16 && !isNearWhiteBg) {
                   if (x < minX) minX = x;
@@ -2742,6 +3717,7 @@
               }
             }
 
+            // 여백 기준 못 찾으면 알파 기준으로 재시도
             if (maxX <= minX || maxY <= minY) {
               for (let y = 0; y < h; y++) {
                 for (let x = 0; x < w; x++) {
@@ -2767,6 +3743,7 @@
               const outCtx = outCanvas.getContext('2d');
               outCtx.clearRect(0, 0, outSize, outSize);
 
+              // 정사각형 파비콘 프레임 안에서 다이아몬드가 꽉 차도록 중앙 스케일링
               const scale = (outSize * 0.94) / side;
               const drawW = sw * scale;
               const drawH = sh * scale;
@@ -2791,7 +3768,7 @@
       } catch (_e) {}
     }
 
-    function renderAboutDiamondSymbol(sizeClass = 'w-20 h-20 sm:w-24 sm:h-24') {
+    function renderAboutDiamondSymbol(sizeClass = 'w-16 h-16 sm:w-20 sm:h-20') {
       const initialSrc = CACHED_DIAMOND_SYMBOL_URL || encodeURI('symbol.png');
       const fallbackSvg = `
         <svg
