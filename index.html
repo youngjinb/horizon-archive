@@ -1879,7 +1879,7 @@
                   }))
                 )
                 .reverse();
-              const recentUpdates = allMaterialsNewestFirst.slice(0, 3);
+              const recentUpdates = allMaterialsNewestFirst;
 
               return `
                 <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
@@ -3653,8 +3653,99 @@
             title: mat.title
           }))
         )
-        .reverse()
-        .slice(0, 3);
+        .reverse();
+    }
+
+    function applyCroppedFaviconFromSymbol() {
+      try {
+        const probe = new Image();
+        probe.onload = function () {
+          try {
+            const w = probe.naturalWidth;
+            const h = probe.naturalHeight;
+            if (!w || !h) return;
+
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(probe, 0, 0);
+
+            const imgData = ctx.getImageData(0, 0, w, h);
+            const data = imgData.data;
+            let minX = w, minY = h, maxX = -1, maxY = -1;
+
+            for (let y = 0; y < h; y++) {
+              for (let x = 0; x < w; x++) {
+                const idx = (y * w + x) * 4;
+                const alpha = data[idx + 3];
+                const r = data[idx];
+                const g = data[idx + 1];
+                const b = data[idx + 2];
+                // 투명 픽셀이 아니고 거의 순백/배경 여백이 아닌 실제 심볼 픽셀 탐색
+                const isNearWhiteBg = r > 246 && g > 246 && b > 246 && alpha > 240;
+                if (alpha > 16 && !isNearWhiteBg) {
+                  if (x < minX) minX = x;
+                  if (x > maxX) maxX = x;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                }
+              }
+            }
+
+            // 여백 기준 못 찾으면 알파 기준으로 재시도
+            if (maxX <= minX || maxY <= minY) {
+              for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                  const alpha = data[(y * w + x) * 4 + 3];
+                  if (alpha > 12) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                  }
+                }
+              }
+            }
+
+            if (maxX > minX && maxY > minY) {
+              const sw = maxX - minX + 1;
+              const sh = maxY - minY + 1;
+              const side = Math.max(sw, sh);
+              const outSize = 64;
+              const outCanvas = document.createElement('canvas');
+              outCanvas.width = outSize;
+              outCanvas.height = outSize;
+              const outCtx = outCanvas.getContext('2d');
+              outCtx.clearRect(0, 0, outSize, outSize);
+
+              // 정사각형 파비콘 프레임 안에서 다이아몬드가 꽉 차도록 중앙 스케일링
+              const scale = (outSize * 0.94) / side;
+              const drawW = sw * scale;
+              const drawH = sh * scale;
+              const dx = (outSize - drawW) / 2;
+              const dy = (outSize - drawH) / 2;
+
+              outCtx.imageSmoothingEnabled = true;
+              outCtx.imageSmoothingQuality = 'high';
+              outCtx.drawImage(canvas, minX, minY, sw, sh, dx, dy, drawW, drawH);
+
+              const croppedUrl = outCanvas.toDataURL('image/png');
+              document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach((linkEl) => {
+                linkEl.setAttribute('type', 'image/png');
+                linkEl.setAttribute('href', croppedUrl);
+              });
+            }
+          } catch (_e) {}
+        };
+        probe.src = encodeURI('symbol.png');
+      } catch (_e) {}
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', applyCroppedFaviconFromSymbol);
+    } else {
+      applyCroppedFaviconFromSymbol();
     }
 
     function stepCatalogWikiTickers() {
