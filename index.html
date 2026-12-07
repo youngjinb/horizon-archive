@@ -1090,9 +1090,10 @@
     }
 
     const GENERALFOX_NOTION_ENDPOINTS = [
-      'https://generalfox.pages.dev/api/posts',
       '/api/posts',
+      '/functions/api/posts',
       '/functions/api/posts.js',
+      'https://generalfox.pages.dev/api/posts',
       'https://www.generalfox.kr/api/posts',
       '/api/generalfox',
       '/api/notion-generalfox',
@@ -1249,14 +1250,29 @@
         renderApp();
       }
 
+      const triedUrls = [];
+      let lastStatusInfo = '';
+
       for (const endpoint of GENERALFOX_NOTION_ENDPOINTS) {
+        triedUrls.push(endpoint);
         try {
           const res = await fetch(endpoint, {
             method: 'GET',
-            headers: { Accept: 'application/json' }
+            headers: { Accept: 'application/json, text/plain, */*' }
           });
-          if (!res.ok) continue;
-          const data = await res.json();
+          if (!res.ok) {
+            lastStatusInfo = `${endpoint} (${res.status})`;
+            continue;
+          }
+
+          const rawText = await res.text();
+          let data = null;
+          try {
+            data = JSON.parse(rawText);
+          } catch (_jsonErr) {
+            lastStatusInfo = `${endpoint} (JSON 파싱 실패)`;
+            continue;
+          }
 
           const rawList = Array.isArray(data)
             ? data
@@ -1268,6 +1284,8 @@
             ? data.results
             : Array.isArray(data && data.records)
             ? data.records
+            : Array.isArray(data && data.data)
+            ? data.data
             : null;
 
           if (Array.isArray(rawList)) {
@@ -1282,13 +1300,19 @@
               renderApp();
             }
             return;
+          } else {
+            lastStatusInfo = `${endpoint} (배열 데이터 없음)`;
           }
-        } catch (_e) {}
+        } catch (err) {
+          lastStatusInfo = `${endpoint} (${err && err.message ? err.message : '네트워크/CORS 오류'})`;
+        }
       }
 
       state.generalfoxLoading = false;
       state.generalfoxLoadedOnce = true;
-      state.generalfoxError = '노션 아카이브 데이터를 불러오지 못했습니다. 노션 API 엔드포인트 연결 상태를 확인해 주세요.';
+      state.generalfoxError = lastStatusInfo
+        ? `연결 시도 실패: ${lastStatusInfo}`
+        : '노션 아카이브 데이터를 불러오지 못했습니다. 노션 API 엔드포인트 연결 상태를 확인해 주세요.';
       if (state.view === 'about') {
         renderApp();
       }
@@ -2390,7 +2414,7 @@
                 <p class="text-sm sm:text-base font-medium text-stone-500 mb-1.5">
                   책 읽기가 비효율이 된 시대.
                 </p>
-                <h1 class="font-serif-kr text-[clamp(1.08rem,4.3vw,1.875rem)] font-bold tracking-tight text-stone-900 leading-[1.35] sm:whitespace-nowrap">
+                <h1 class="font-serif-kr text-[clamp(1.02rem,3.6vw,1.5rem)] font-bold tracking-tight text-stone-900 leading-[1.35] sm:whitespace-nowrap">
                   지평을 확장할 좋은 책을 나눌 효과적인 방법을 고민합니다.
                 </h1>
                 <p class="mt-2 text-xs sm:text-[13px] text-stone-500 leading-relaxed">
@@ -2491,7 +2515,7 @@
           </div>
         </section>
 
-        <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+        <section id="archive-by-generalfox-section" class="scroll-mt-24 max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200/90 pb-4">
             <div>
               <div class="flex items-center gap-2.5">
@@ -3911,8 +3935,37 @@
       } catch (_err) {}
     }
 
+    function isGeneralfoxSectionRoute() {
+      const h = (window.location.hash || '').toLowerCase();
+      const s = (window.location.search || '').toLowerCase();
+      const p = (window.location.pathname || '').toLowerCase();
+      return (
+        h === '#generalfox' ||
+        h === '#about/generalfox' ||
+        h === '#archive-by-generalfox' ||
+        s.includes('generalfox') ||
+        p.endsWith('/generalfox') ||
+        p.endsWith('/generalfox/')
+      );
+    }
+
+    function scrollToGeneralfoxSection(smooth = true) {
+      const el = document.getElementById('archive-by-generalfox-section');
+      if (el) {
+        el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+      }
+    }
+
     function applyRouteFromHash() {
       const hash = window.location.hash || '';
+      if (isGeneralfoxSectionRoute()) {
+        state.view = 'about';
+        if (!state.generalfoxLoadedOnce && !state.generalfoxLoading) {
+          setTimeout(() => loadGeneralfoxNotionArchive(false), 0);
+        }
+        setTimeout(() => scrollToGeneralfoxSection(false), 80);
+        return null;
+      }
       if (hash === '#about') {
         state.view = 'about';
         if (!state.generalfoxLoadedOnce && !state.generalfoxLoading) {
