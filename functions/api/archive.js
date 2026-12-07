@@ -127,6 +127,48 @@ function normalizeAttachmentUrl(attachmentField) {
   return attachmentField[0].url || '';
 }
 
+function normalizeImagesField(imageField) {
+  if (!imageField) return [];
+  const urls = [];
+  const pushUrlsFromText = (text) => {
+    String(text)
+      .split(/[\r\n,]+/)
+      .map((item) => item.trim())
+      .filter((item) => /^https?:\/\//i.test(item))
+      .forEach((url) => urls.push(url));
+  };
+
+  if (typeof imageField === 'string') {
+    pushUrlsFromText(imageField);
+  } else if (Array.isArray(imageField)) {
+    for (const item of imageField) {
+      if (!item) continue;
+      if (typeof item === 'string') {
+        pushUrlsFromText(item);
+      } else if (typeof item === 'object') {
+        const candidate =
+          item.url ||
+          (item.thumbnails && item.thumbnails.large && item.thumbnails.large.url) ||
+          (item.thumbnails && item.thumbnails.full && item.thumbnails.full.url) ||
+          '';
+        if (candidate && /^https?:\/\//i.test(String(candidate).trim())) {
+          urls.push(String(candidate).trim());
+        }
+      }
+    }
+  } else if (typeof imageField === 'object') {
+    const candidate =
+      imageField.url ||
+      (imageField.thumbnails && imageField.thumbnails.large && imageField.thumbnails.large.url) ||
+      '';
+    if (candidate && /^https?:\/\//i.test(String(candidate).trim())) {
+      urls.push(String(candidate).trim());
+    }
+  }
+
+  return Array.from(new Set(urls));
+}
+
 function jsonResponse(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
     status,
@@ -166,6 +208,8 @@ export async function onRequestGet(context) {
 
       const linkedSections = Array.isArray(f.section) ? f.section : [];
       const attachmentUrl = normalizeAttachmentUrl(f.attachment);
+      const rawImagesField =
+        f.images ?? f.Images ?? f.image ?? f.Image ?? f.imageUrls ?? f.imageUrl ?? null;
 
       const materialObj = {
         type: f.type || 'quote',
@@ -175,6 +219,7 @@ export async function onRequestGet(context) {
         description: f.description || '',
         quoteText: f.quoteText || '',
         chartData: parseChartJson(f.chartJson),
+        images: normalizeImagesField(rawImagesField),
         externalUrl: f.externalUrl || attachmentUrl || ''
       };
 
@@ -271,3 +316,4 @@ export async function onRequestGet(context) {
     );
   }
 }
+```[cite: 109]
