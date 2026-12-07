@@ -2345,9 +2345,19 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       renderApp();
     }
 
+    function isHeyzineInFullscreen(shellEl = null) {
+      const shell = shellEl || document.getElementById('heyzine-book-shell');
+      if (!shell) return false;
+      return (
+        document.fullscreenElement === shell ||
+        document.webkitFullscreenElement === shell ||
+        shell.getAttribute('data-pseudo-fs') === 'true'
+      );
+    }
+
     function adjustHeyzineZoom(delta) {
-      const isFs = Boolean(document.fullscreenElement);
-      const minZ = isFs ? 0.7 : 0.85;
+      const isFs = isHeyzineInFullscreen();
+      const minZ = isFs ? 0.65 : 0.85;
       const maxZ = isFs ? 2.2 : 1.35;
       const next = Math.min(maxZ, Math.max(minZ, Number(((state.pdfFlipZoom || 1) + delta).toFixed(2))));
       state.pdfFlipZoom = next;
@@ -2357,14 +2367,14 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
     let SAVED_ZOOM_BEFORE_FULLSCREEN = null;
 
     function computeFullscreenBookScale(shellEl, wrapperEl) {
-      if (!shellEl || !wrapperEl) return 1.35;
+      if (!shellEl || !wrapperEl) return 1.25;
       const rect = wrapperEl.getBoundingClientRect();
-      const baseW = Math.max(300, rect.width / (state.pdfFlipZoom || 1));
-      const baseH = Math.max(300, rect.height / (state.pdfFlipZoom || 1));
-      const availW = Math.max(320, (shellEl.clientWidth || window.innerWidth) - 64);
-      const availH = Math.max(320, (shellEl.clientHeight || window.innerHeight) - 136);
+      const baseW = Math.max(240, rect.width / (state.pdfFlipZoom || 1));
+      const baseH = Math.max(240, rect.height / (state.pdfFlipZoom || 1));
+      const availW = Math.max(280, (shellEl.clientWidth || window.innerWidth) - 32);
+      const availH = Math.max(280, (shellEl.clientHeight || window.innerHeight) - 136);
       const fitScale = Math.min(availW / baseW, availH / baseH);
-      return Math.min(1.65, Math.max(1.15, Number(fitScale.toFixed(2))));
+      return Math.min(1.65, Math.max(1.0, Number(fitScale.toFixed(2))));
     }
 
     function applyZoomVisual(zoomVal) {
@@ -2378,39 +2388,85 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       });
     }
 
+    function syncFullscreenUiState(active) {
+      const shell = document.getElementById('heyzine-book-shell');
+      const wrapper = document.getElementById('heyzine-zoom-wrapper');
+      const fsBar = document.getElementById('heyzine-fs-controls');
+      if (!shell) return;
+
+      if (active) {
+        shell.classList.add('fixed', 'inset-0', 'z-50', 'flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
+        document.body.style.overflow = 'hidden';
+        if (fsBar) fsBar.classList.remove('hidden');
+        const fsScale = computeFullscreenBookScale(shell, wrapper);
+        state.pdfFlipZoom = fsScale;
+        applyZoomVisual(fsScale);
+      } else {
+        shell.removeAttribute('data-pseudo-fs');
+        shell.classList.remove('fixed', 'inset-0', 'z-50', 'flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
+        document.body.style.overflow = '';
+        if (fsBar) fsBar.classList.add('hidden');
+        const restoreZoom = SAVED_ZOOM_BEFORE_FULLSCREEN !== null ? SAVED_ZOOM_BEFORE_FULLSCREEN : 1;
+        SAVED_ZOOM_BEFORE_FULLSCREEN = null;
+        state.pdfFlipZoom = restoreZoom;
+        applyZoomVisual(restoreZoom);
+      }
+    }
+
     function toggleHeyzineFullscreen() {
       const shell = document.getElementById('heyzine-book-shell');
       if (!shell) return;
-      try {
-        if (!document.fullscreenElement) {
-          SAVED_ZOOM_BEFORE_FULLSCREEN = state.pdfFlipZoom || 1;
-          shell.requestFullscreen?.();
-        } else {
-          document.exitFullscreen?.();
+
+      if (isHeyzineInFullscreen(shell)) {
+        if (document.fullscreenElement || document.webkitFullscreenElement) {
+          try {
+            (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+          } catch (_e) {}
         }
-      } catch (_e) {}
+        syncFullscreenUiState(false);
+        return;
+      }
+
+      SAVED_ZOOM_BEFORE_FULLSCREEN = state.pdfFlipZoom || 1;
+      const reqFs = shell.requestFullscreen || shell.webkitRequestFullscreen;
+      if (typeof reqFs === 'function') {
+        try {
+          const prom = reqFs.call(shell);
+          if (prom && typeof prom.catch === 'function') {
+            prom.catch(() => {
+              shell.setAttribute('data-pseudo-fs', 'true');
+              syncFullscreenUiState(true);
+            });
+          }
+          return;
+        } catch (_e) {}
+      }
+
+      shell.setAttribute('data-pseudo-fs', 'true');
+      syncFullscreenUiState(true);
     }
 
     if (!window.__heyzineFsListenerBound) {
       window.__heyzineFsListenerBound = true;
-      document.addEventListener('fullscreenchange', () => {
+      const onFsChange = () => {
         const shell = document.getElementById('heyzine-book-shell');
-        const wrapper = document.getElementById('heyzine-zoom-wrapper');
-        const fsBar = document.getElementById('heyzine-fs-controls');
         if (!shell) return;
-        if (document.fullscreenElement === shell) {
-          shell.classList.add('relative', 'flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
-          if (fsBar) fsBar.classList.remove('hidden');
-          const fsScale = computeFullscreenBookScale(shell, wrapper);
-          state.pdfFlipZoom = fsScale;
-          applyZoomVisual(fsScale);
-        } else {
-          shell.classList.remove('relative', 'flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
-          if (fsBar) fsBar.classList.add('hidden');
-          const restoreZoom = SAVED_ZOOM_BEFORE_FULLSCREEN !== null ? SAVED_ZOOM_BEFORE_FULLSCREEN : 1;
-          SAVED_ZOOM_BEFORE_FULLSCREEN = null;
-          state.pdfFlipZoom = restoreZoom;
-          applyZoomVisual(restoreZoom);
+        const nativeActive =
+          document.fullscreenElement === shell || document.webkitFullscreenElement === shell;
+        if (nativeActive) {
+          syncFullscreenUiState(true);
+        } else if (shell.getAttribute('data-pseudo-fs') !== 'true') {
+          syncFullscreenUiState(false);
+        }
+      };
+      document.addEventListener('fullscreenchange', onFsChange);
+      document.addEventListener('webkitfullscreenchange', onFsChange);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          const shell = document.getElementById('heyzine-book-shell');
+          if (shell && shell.getAttribute('data-pseudo-fs') === 'true') {
+            syncFullscreenUiState(false);
+          }
         }
       });
     }
@@ -3053,6 +3109,15 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                   위키 자료실 (${getTotalMaterialCount(book)})
                 </button>
               </div>
+              <button
+                type="button"
+                onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/wiki')"
+                class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+              >
+                링크 복사
+              </button>
+              <div class="hidden">
+              </div>
               <span class="text-xs text-stone-500">
                 ${isWikiMode ? '좌측 차례에서 구간별 보충 자료를 선택하세요.' : '본문 발췌를 넘겨보거나 위키 자료실로 전환할 수 있습니다.'}
               </span>
@@ -3308,6 +3373,11 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
           if (targetSectionId === 'preview') {
             state.activeSectionId = null;
             state.detailTab = 'preview';
+            return null;
+          }
+          if (targetSectionId === 'wiki') {
+            state.activeSectionId = null;
+            state.detailTab = 'wiki';
             return null;
           }
           state.activeSectionId = targetSectionId || null;
