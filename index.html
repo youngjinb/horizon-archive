@@ -242,7 +242,7 @@
       return Array.from(new Set(urls));
     }
 
-        function extractCoverImageUrl(rawCover) {
+    function extractCoverImageUrl(rawCover) {
       if (!rawCover) return '';
       if (typeof rawCover === 'string') return rawCover.trim();
       if (Array.isArray(rawCover) && rawCover.length > 0) {
@@ -1136,8 +1136,16 @@
     }
 
     function setDetailTab(tab) {
-      if (state.detailTab === tab) return;
-      state.detailTab = tab;
+      const nextTab = tab === 'wiki' ? 'wiki' : 'preview';
+      state.detailTab = nextTab;
+      if (nextTab === 'preview') {
+        state.activeSectionId = null;
+        state.activeChapterId = null;
+        state.activeMaterialKey = null;
+      }
+      if (state.selectedBookId) {
+        safeUpdateHash(`#book/${encodeURIComponent(state.selectedBookId)}/${nextTab}`);
+      }
       renderApp();
     }
 
@@ -1230,7 +1238,7 @@
       });
     }
 
-        function clearSimulatedCardHover() {
+    function clearSimulatedCardHover() {
       document.querySelectorAll('[data-sim-hover="true"]').forEach((el) => {
         el.removeAttribute('data-sim-hover');
         el.classList.remove('border-stone-900/45', 'shadow-md', '-translate-y-0.5');
@@ -1259,7 +1267,7 @@
       }, 1500);
     }
 
-function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
+    function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       state.activeSectionId = sectionId;
       state.activeMaterialKey = `${sectionId}-${matIdx}`;
       syncMaterialActiveDots();
@@ -1302,7 +1310,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
         const badge = btn.querySelector('[data-toc-badge]');
         if (badge) {
           badge.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold ' + (
-            isCurrent ? theme.activeBadge : `${bookTheme.badgeBg} border`
+            isCurrent ? theme.activeBadge : `${theme.badgeBg} border`
           );
         }
       });
@@ -1434,7 +1442,6 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
     }
 
     function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
-      const encodedPayload = encodeURIComponent(JSON.stringify(mat));
       const directUrl = `#book/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
       const safeExtUrl = mat.externalUrl ? sanitizeUrl(mat.externalUrl, '') : '';
       const showDetailBtn = hasExtraModalContent(mat);
@@ -1448,10 +1455,10 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
           class="group/matcard bg-white border border-stone-200/90 rounded-xl p-5 shadow-xs hover:border-stone-900/45 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150"
         >
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <div class="flex items-center gap-2">
+            <div class="flex items-center">
               ${
                 mat.page
-                  ? `<span class="px-2 py-0.5 rounded-md text-xs font-semibold border ${bookTheme.pageTag}">${escapeHtml(mat.page)}</span>`
+                  ? `<span class="py-0.5 rounded-md text-xs font-semibold ${bookTheme.pageTag}">${escapeHtml(mat.page)}</span>`
                   : ''
               }
             </div>
@@ -1515,12 +1522,35 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                 mat.images ?? mat.imageUrls ?? mat.image_urls ?? mat.imageUrl ?? mat.image ?? null;
               const matImages = extractMaterialImages(rawImgSource);
               if (matImages.length === 0) return '';
-              const gridCls =
-                matImages.length === 1
-                  ? 'grid-cols-1'
-                  : 'grid-cols-1 sm:grid-cols-2';
+
+              if (matImages.length === 1) {
+                const rawImg = matImages[0];
+                const imgSrc =
+                  rawImg.startsWith('http://') ||
+                  rawImg.startsWith('https://') ||
+                  rawImg.startsWith('blob:') ||
+                  rawImg.startsWith('data:')
+                    ? rawImg
+                    : encodeURI(rawImg);
+                const encUrl = encodeURIComponent(rawImg);
+                const encTitle = escapeHtml(`${mat.title || '자료'} (1)`);
+
+                return `
+                  <div class="mb-3.5">
+                    <img
+                      src="${escapeHtml(imgSrc)}"
+                      alt="${encTitle}"
+                      loading="lazy"
+                      onclick="event.stopPropagation(); openImageLightbox('${encUrl}', '${encTitle}')"
+                      class="max-w-full max-h-[260px] w-auto h-auto rounded-xl border border-stone-200/90 object-contain cursor-zoom-in transition-opacity hover:opacity-95"
+                      onerror="this.parentElement.style.display='none';"
+                    />
+                  </div>
+                `;
+              }
+
               return `
-                <div class="mb-4 grid ${gridCls} gap-3">
+                <div class="mb-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   ${matImages
                     .map((rawImg, imgIdx) => {
                       const imgSrc =
@@ -1535,17 +1565,13 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                       return `
                         <div
                           onclick="event.stopPropagation(); openImageLightbox('${encUrl}', '${encTitle}')"
-                          class="group/img relative rounded-xl overflow-hidden border border-stone-200/90 bg-stone-50 cursor-zoom-in ${
-                            matImages.length === 1 ? 'max-h-[420px]' : 'aspect-[4/3]'
-                          }"
+                          class="group/img relative rounded-xl overflow-hidden border border-stone-200/90 bg-stone-50/70 max-h-[220px] flex items-center justify-center cursor-zoom-in"
                         >
                           <img
                             src="${escapeHtml(imgSrc)}"
                             alt="${encTitle}"
                             loading="lazy"
-                            class="w-full h-full ${
-                              matImages.length === 1 ? 'object-contain mx-auto' : 'object-cover'
-                            } transition-transform duration-200 group-hover/img:scale-[1.01]"
+                            class="max-h-[220px] w-auto max-w-full object-contain transition-transform duration-200 group-hover/img:scale-[1.01]"
                             onerror="this.parentElement.style.display='none';"
                           />
                         </div>
@@ -1561,7 +1587,6 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
             showDetailBtn || safeExtUrl
               ? `
             <div class="flex flex-wrap items-center gap-2.5">
-
               ${
                 safeExtUrl
                   ? `
@@ -2542,7 +2567,6 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                   <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
                 </div>
-
               </div>
               <div class="heyzine-book-shell min-h-[380px] rounded-xl border border-stone-200/90 flex flex-col items-center justify-center p-8 text-center space-y-2">
                 <span class="w-2.5 h-2.5 rounded-full ${bookTheme.dotColor} animate-pulse"></span>
@@ -2561,7 +2585,6 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                   <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
                 </div>
-
               </div>
               <div class="w-full h-[560px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
                 <iframe
@@ -2580,8 +2603,6 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
 
         setTimeout(() => mountStPageFlipIfReady(book.id, pdfUrl, pdfPages), 20);
 
-        const previewShareHash = `#book/${encodeURIComponent(book.id)}/preview`;
-
         return `
           <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
@@ -2592,13 +2613,6 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                   ${currentPageNum} / ${pdfPages.length}쪽
                 </span>
               </div>
-              <button
-                type="button"
-                onclick="copyDirectLink('${previewShareHash}')"
-                class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-              >
-                링크 복사
-              </button>
             </div>
 
             <div id="heyzine-book-shell" class="heyzine-book-shell flipbook-stage rounded-xl border border-stone-200/90 py-6 px-3 sm:px-6 overflow-hidden">
@@ -2730,13 +2744,6 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
               <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
               <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">펼침면 ${safeSpreadIdx + 1} / ${totalSpreads}</span>
             </div>
-            <button
-              type="button"
-              onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
-              class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-            >
-              링크 복사
-            </button>
           </div>
 
           <div class="flipbook-stage">
@@ -3109,15 +3116,6 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                   위키 자료실 (${getTotalMaterialCount(book)})
                 </button>
               </div>
-              <button
-                type="button"
-                onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/wiki')"
-                class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-              >
-                링크 복사
-              </button>
-              <div class="hidden">
-              </div>
               <span class="text-xs text-stone-500">
                 ${isWikiMode ? '좌측 차례에서 구간별 보충 자료를 선택하세요.' : '본문 발췌를 넘겨보거나 위키 자료실로 전환할 수 있습니다.'}
               </span>
@@ -3167,8 +3165,21 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
 
                     return `
                       <section id="chap-${chIdx}" class="scroll-mt-24 space-y-4">
-                        <div onclick="selectChapterFromRight(${chIdx}, false)" class="border-b border-stone-300/80 pb-2 cursor-pointer">
+                        <div onclick="selectChapterFromRight(${chIdx}, false)" class="border-b border-stone-300/80 pb-2 flex items-center justify-between gap-2 cursor-pointer">
                           <h2 class="text-base sm:text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
+                          ${
+                            String(ch.chapterTitle || '').trim() === '본문 차례'
+                              ? `
+                            <button
+                              type="button"
+                              onclick="event.stopPropagation(); copyDirectLink('#book/${encodeURIComponent(book.id)}/wiki')"
+                              class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer shrink-0"
+                            >
+                              링크 복사
+                            </button>
+                          `
+                              : ''
+                          }
                         </div>
                         <div class="space-y-5">
                           ${sectionsHtml}
@@ -3333,6 +3344,14 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       return normalized;
     }
 
+    function bookHasAnyMaterials(book) {
+      if (!book || !Array.isArray(book.chapters)) return false;
+      return book.chapters.some((ch) =>
+        Array.isArray(ch.sections) &&
+        ch.sections.some((sec) => Array.isArray(sec.materials) && sec.materials.length > 0)
+      );
+    }
+
     async function loadRemoteAirtableArchive() {
       try {
         const res = await fetch(ARCHIVE_API_ENDPOINT, {
@@ -3343,7 +3362,23 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
 
         const payload = await res.json();
         if (payload && Array.isArray(payload.books) && payload.books.length > 0) {
-          archiveBooks = payload.books.map(normalizeRemoteBook);
+          const normalizedBooks = payload.books.map((raw) => {
+            const norm = normalizeRemoteBook(raw);
+            if (!bookHasAnyMaterials(norm)) {
+              const fallbackBook = DEFAULT_ARCHIVE_DATA.find(
+                (d) => d.id === norm.id || d.title === norm.title
+              );
+              if (fallbackBook && bookHasAnyMaterials(fallbackBook)) {
+                return {
+                  ...norm,
+                  chapters: norm.chapters && norm.chapters.length > 0 ? norm.chapters : fallbackBook.chapters
+                };
+              }
+            }
+            return norm;
+          });
+
+          archiveBooks = normalizedBooks;
           state.dataSource = 'airtable';
 
           const exists = archiveBooks.some((b) => b.id === state.selectedBookId);
