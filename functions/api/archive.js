@@ -277,5 +277,3 @@ export async function onRequestGet(context) {
   }
 }
 ```
-
-혹시 이 코드를 넣어도 `/api/archive`에서 오류가 나면, 화면에 뜨는 **에러 메시지**만 알려주시면 바로 고쳐드릴게요.
