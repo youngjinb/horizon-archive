@@ -2212,16 +2212,62 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       }
     }
 
+    let SAVED_ZOOM_BEFORE_FULLSCREEN = null;
+
+    function computeFullscreenBookScale(shellEl, wrapperEl) {
+      if (!shellEl || !wrapperEl) return 1.35;
+      const rect = wrapperEl.getBoundingClientRect();
+      const baseW = Math.max(300, rect.width / (state.pdfFlipZoom || 1));
+      const baseH = Math.max(300, rect.height / (state.pdfFlipZoom || 1));
+      const availW = Math.max(320, (shellEl.clientWidth || window.innerWidth) - 64);
+      const availH = Math.max(320, (shellEl.clientHeight || window.innerHeight) - 120);
+      const fitScale = Math.min(availW / baseW, availH / baseH);
+      return Math.min(1.65, Math.max(1.15, Number(fitScale.toFixed(2))));
+    }
+
+    function applyZoomVisual(zoomVal) {
+      const wrapper = document.getElementById('heyzine-zoom-wrapper');
+      if (wrapper) {
+        wrapper.style.transform = `scale(${zoomVal})`;
+      }
+      const zoomLabel = document.getElementById('heyzine-zoom-label');
+      if (zoomLabel) {
+        zoomLabel.textContent = `${Math.round(zoomVal * 100)}%`;
+      }
+    }
+
     function toggleHeyzineFullscreen() {
       const shell = document.getElementById('heyzine-book-shell');
       if (!shell) return;
       try {
         if (!document.fullscreenElement) {
+          SAVED_ZOOM_BEFORE_FULLSCREEN = state.pdfFlipZoom || 1;
           shell.requestFullscreen?.();
         } else {
           document.exitFullscreen?.();
         }
       } catch (_e) {}
+    }
+
+    if (!window.__heyzineFsListenerBound) {
+      window.__heyzineFsListenerBound = true;
+      document.addEventListener('fullscreenchange', () => {
+        const shell = document.getElementById('heyzine-book-shell');
+        const wrapper = document.getElementById('heyzine-zoom-wrapper');
+        if (!shell) return;
+        if (document.fullscreenElement === shell) {
+          shell.classList.add('flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
+          const fsScale = computeFullscreenBookScale(shell, wrapper);
+          state.pdfFlipZoom = fsScale;
+          applyZoomVisual(fsScale);
+        } else {
+          shell.classList.remove('flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
+          const restoreZoom = SAVED_ZOOM_BEFORE_FULLSCREEN !== null ? SAVED_ZOOM_BEFORE_FULLSCREEN : 1;
+          SAVED_ZOOM_BEFORE_FULLSCREEN = null;
+          state.pdfFlipZoom = restoreZoom;
+          applyZoomVisual(restoreZoom);
+        }
+      });
     }
 
     function changePdfFlipSpread(delta, totalSpreads) {
@@ -2295,14 +2341,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                   <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
                 </div>
-                <a
-                  href="${escapeHtml(pdfUrl)}"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="text-xs font-medium text-stone-600 hover:text-stone-950 underline underline-offset-4"
-                >
-                  PDF 원본 보기 ↗
-                </a>
+
               </div>
               <div class="heyzine-book-shell min-h-[380px] rounded-xl border border-stone-200/90 flex flex-col items-center justify-center p-8 text-center space-y-2">
                 <span class="w-2.5 h-2.5 rounded-full ${bookTheme.dotColor} animate-pulse"></span>
@@ -2321,14 +2360,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                   <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
                 </div>
-                <a
-                  href="${escapeHtml(pdfUrl)}"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="text-xs font-semibold ${bookTheme.accentText} underline underline-offset-4"
-                >
-                  PDF 새 창으로 열기 ↗
-                </a>
+
               </div>
               <div class="w-full h-[560px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
                 <iframe
@@ -2357,14 +2389,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                   ${currentPageNum} / ${pdfPages.length}쪽
                 </span>
               </div>
-              <a
-                href="${escapeHtml(pdfUrl)}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-xs font-medium text-stone-500 hover:text-stone-950 underline underline-offset-4"
-              >
-                PDF 원본 보기 ↗
-              </a>
+
             </div>
 
             <div id="heyzine-book-shell" class="heyzine-book-shell flipbook-stage rounded-xl border border-stone-200/90 py-6 px-3 sm:px-6 overflow-hidden">
