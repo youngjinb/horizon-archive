@@ -1090,6 +1090,10 @@
     }
 
     const GENERALFOX_NOTION_ENDPOINTS = [
+      'https://generalfox.pages.dev/api/posts',
+      '/api/posts',
+      '/functions/api/posts.js',
+      'https://www.generalfox.kr/api/posts',
       '/api/generalfox',
       '/api/notion-generalfox',
       '/api/notion'
@@ -1206,10 +1210,28 @@
         (props.링크 && props.링크.url) ||
         '';
 
+      const rawTags =
+        raw.tags ?? raw.tag ?? fields.tags ?? fields.tag ?? fields.태그 ?? props.tags ?? props.Tags ?? props.태그 ?? [];
+      const tagList = [];
+      const pushTagVal = (v) => {
+        if (!v) return;
+        if (typeof v === 'string') {
+          v.split(',').map((s) => s.trim()).filter(Boolean).forEach((t) => tagList.push(t));
+        } else if (Array.isArray(v)) {
+          v.forEach(pushTagVal);
+        } else if (typeof v === 'object') {
+          if (Array.isArray(v.multi_select)) v.multi_select.forEach((m) => m && m.name && tagList.push(String(m.name).trim()));
+          else if (v.name || v.title || v.plain_text) tagList.push(String(v.name || v.title || v.plain_text).trim());
+        }
+      };
+      pushTagVal(rawTags);
+      const uniqueTags = Array.from(new Set(tagList));
+
       return {
-        id: String(raw.id || `gf-notion-${idx}`),
+        id: String(raw.id || raw.slug || `gf-notion-${idx}`),
         title,
-        kind: kindRaw || '번역·기록',
+        kind: kindRaw || (uniqueTags[0] || '번역·기록'),
+        tags: uniqueTags,
         date: String(dateRaw || '').trim(),
         summary,
         content,
