@@ -2200,16 +2200,12 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
     }
 
     function adjustHeyzineZoom(delta) {
-      const next = Math.min(1.35, Math.max(0.85, Number(((state.pdfFlipZoom || 1) + delta).toFixed(2))));
+      const isFs = Boolean(document.fullscreenElement);
+      const minZ = isFs ? 0.7 : 0.85;
+      const maxZ = isFs ? 2.2 : 1.35;
+      const next = Math.min(maxZ, Math.max(minZ, Number(((state.pdfFlipZoom || 1) + delta).toFixed(2))));
       state.pdfFlipZoom = next;
-      const wrapper = document.getElementById('heyzine-zoom-wrapper');
-      if (wrapper) {
-        wrapper.style.transform = `scale(${next})`;
-      }
-      const zoomLabel = document.getElementById('heyzine-zoom-label');
-      if (zoomLabel) {
-        zoomLabel.textContent = `${Math.round(next * 100)}%`;
-      }
+      applyZoomVisual(next);
     }
 
     let SAVED_ZOOM_BEFORE_FULLSCREEN = null;
@@ -2220,7 +2216,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       const baseW = Math.max(300, rect.width / (state.pdfFlipZoom || 1));
       const baseH = Math.max(300, rect.height / (state.pdfFlipZoom || 1));
       const availW = Math.max(320, (shellEl.clientWidth || window.innerWidth) - 64);
-      const availH = Math.max(320, (shellEl.clientHeight || window.innerHeight) - 120);
+      const availH = Math.max(320, (shellEl.clientHeight || window.innerHeight) - 136);
       const fitScale = Math.min(availW / baseW, availH / baseH);
       return Math.min(1.65, Math.max(1.15, Number(fitScale.toFixed(2))));
     }
@@ -2230,10 +2226,10 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       if (wrapper) {
         wrapper.style.transform = `scale(${zoomVal})`;
       }
-      const zoomLabel = document.getElementById('heyzine-zoom-label');
-      if (zoomLabel) {
-        zoomLabel.textContent = `${Math.round(zoomVal * 100)}%`;
-      }
+      const pctText = `${Math.round(zoomVal * 100)}%`;
+      document.querySelectorAll('[data-heyzine-zoom-label]').forEach((el) => {
+        el.textContent = pctText;
+      });
     }
 
     function toggleHeyzineFullscreen() {
@@ -2254,14 +2250,17 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
       document.addEventListener('fullscreenchange', () => {
         const shell = document.getElementById('heyzine-book-shell');
         const wrapper = document.getElementById('heyzine-zoom-wrapper');
+        const fsBar = document.getElementById('heyzine-fs-controls');
         if (!shell) return;
         if (document.fullscreenElement === shell) {
-          shell.classList.add('flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
+          shell.classList.add('relative', 'flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
+          if (fsBar) fsBar.classList.remove('hidden');
           const fsScale = computeFullscreenBookScale(shell, wrapper);
           state.pdfFlipZoom = fsScale;
           applyZoomVisual(fsScale);
         } else {
-          shell.classList.remove('flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
+          shell.classList.remove('relative', 'flex', 'items-center', 'justify-center', 'h-screen', 'w-screen', 'rounded-none', 'border-0');
+          if (fsBar) fsBar.classList.add('hidden');
           const restoreZoom = SAVED_ZOOM_BEFORE_FULLSCREEN !== null ? SAVED_ZOOM_BEFORE_FULLSCREEN : 1;
           SAVED_ZOOM_BEFORE_FULLSCREEN = null;
           state.pdfFlipZoom = restoreZoom;
@@ -2305,10 +2304,10 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
               <span class="w-2 h-2 rounded-full shrink-0 ${bookTheme.dotColor}"></span>
               <div class="min-w-0">
                 <p class="text-xs font-bold text-stone-900 truncate">
-                  책 미리보기 · ${escapeHtml(book.title)}
+                  책 미리 보기 · ${escapeHtml(book.title)}
                 </p>
                 <p class="text-[11px] text-stone-500 truncate">
-                  ${pdfUrl ? '등록된 미리보기 PDF가 연결되어 있습니다.' : '본문 발췌 플립북이 축소되어 있습니다.'}
+                  ${pdfUrl ? '등록된 미리 보기 PDF가 연결되어 있습니다.' : '본문 발췌 플립북이 축소되어 있습니다.'}
                 </p>
               </div>
             </div>
@@ -2339,13 +2338,13 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
               <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
                 <div class="flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
-                  <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
+                  <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
                 </div>
 
               </div>
               <div class="heyzine-book-shell min-h-[380px] rounded-xl border border-stone-200/90 flex flex-col items-center justify-center p-8 text-center space-y-2">
                 <span class="w-2.5 h-2.5 rounded-full ${bookTheme.dotColor} animate-pulse"></span>
-                <p class="text-sm font-semibold text-stone-800">책 미리보기를 준비하는 중입니다...</p>
+                <p class="text-sm font-semibold text-stone-800">책 미리 보기를 준비하는 중입니다...</p>
                 <p class="text-xs text-stone-500">표지와 펼침면을 불러오고 있습니다.</p>
               </div>
             </section>
@@ -2358,7 +2357,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
               <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
                 <div class="flex items-center gap-2">
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
-                  <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
+                  <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
                 </div>
 
               </div>
@@ -2379,23 +2378,77 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
 
         setTimeout(() => mountStPageFlipIfReady(book.id, pdfUrl, pdfPages), 20);
 
+        const previewShareHash = `#book/${encodeURIComponent(book.id)}/preview`;
+
         return `
           <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
-                <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
+                <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
                 <span id="heyzine-page-counter" class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">
                   ${currentPageNum} / ${pdfPages.length}쪽
                 </span>
               </div>
-
+              <button
+                type="button"
+                onclick="copyDirectLink('${previewShareHash}')"
+                class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+              >
+                링크 복사
+              </button>
             </div>
 
             <div id="heyzine-book-shell" class="heyzine-book-shell flipbook-stage rounded-xl border border-stone-200/90 py-6 px-3 sm:px-6 overflow-hidden">
               <div id="heyzine-zoom-wrapper" class="heyzine-book-wrapper relative" style="transform: scale(${state.pdfFlipZoom || 1});">
                 <div class="heyzine-spine-overlay"></div>
                 <div id="heyzine-pageflip-mount"></div>
+              </div>
+
+              <div
+                id="heyzine-fs-controls"
+                class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-stone-300 shadow-xl"
+              >
+                <button
+                  type="button"
+                  onclick="stepHeyzinePage(-1)"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                >
+                  ← 이전 장
+                </button>
+                <button
+                  type="button"
+                  onclick="stepHeyzinePage(1)"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 cursor-pointer"
+                >
+                  다음 장 →
+                </button>
+                <span class="w-px h-4 bg-stone-200 mx-1"></span>
+                <button
+                  type="button"
+                  onclick="adjustHeyzineZoom(-0.15)"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                  title="축소"
+                >
+                  −
+                </button>
+                <span data-heyzine-zoom-label class="px-1.5 text-[11px] font-semibold text-stone-700 min-w-[42px] text-center">${zoomPct}%</span>
+                <button
+                  type="button"
+                  onclick="adjustHeyzineZoom(0.15)"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-700 hover:bg-stone-50 cursor-pointer"
+                  title="확대"
+                >
+                  +
+                </button>
+                <span class="w-px h-4 bg-stone-200 mx-1"></span>
+                <button
+                  type="button"
+                  onclick="toggleHeyzineFullscreen()"
+                  class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+                >
+                  전체화면 닫기
+                </button>
               </div>
             </div>
 
@@ -2426,7 +2479,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                 >
                   −
                 </button>
-                <span id="heyzine-zoom-label" class="px-2 text-[11px] font-medium text-stone-600">${zoomPct}%</span>
+                <span id="heyzine-zoom-label" data-heyzine-zoom-label class="px-2 text-[11px] font-medium text-stone-600">${zoomPct}%</span>
                 <button
                   type="button"
                   onclick="adjustHeyzineZoom(0.1)"
@@ -2454,7 +2507,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
         : [
             {
               pageNum: 1,
-              label: '미리보기',
+              label: '미리 보기',
               heading: book.title,
               body: book.summary || '본문 미리보기 페이지입니다.'
             }
@@ -2472,10 +2525,16 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
             <div class="flex items-center gap-2">
               <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
-              <h2 class="text-sm font-bold text-stone-900">도서 미리보기</h2>
+              <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
               <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">펼침면 ${safeSpreadIdx + 1} / ${totalSpreads}</span>
             </div>
-
+            <button
+              type="button"
+              onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
+              class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+            >
+              링크 복사
+            </button>
           </div>
 
           <div class="flipbook-stage">
@@ -2522,7 +2581,7 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
                 `
                     : `
                   <div class="h-full flex flex-col items-center justify-center text-center py-8">
-                    <p class="font-serif-kr text-sm font-bold text-stone-900 mb-1.5">미리보기 발췌 끝</p>
+                    <p class="font-serif-kr text-sm font-bold text-stone-900 mb-1.5">미리 보기 발췌 끝</p>
                     <p class="text-xs text-stone-500">전체 본문과 도표는 도서에서 확인하실 수 있습니다.</p>
                   </div>
                 `
@@ -3064,6 +3123,11 @@ function scrollToMaterialCard(sectionId, matIdx, smooth = true) {
         if (foundBook) {
           state.view = 'detail';
           state.selectedBookId = foundBook.id;
+          if (targetSectionId === 'preview') {
+            state.activeSectionId = null;
+            state.detailTab = 'preview';
+            return null;
+          }
           state.activeSectionId = targetSectionId || null;
           if (targetSectionId) {
             state.detailTab = 'wiki';
