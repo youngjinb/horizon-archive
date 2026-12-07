@@ -1090,10 +1090,10 @@
     }
 
     const GENERALFOX_NOTION_ENDPOINTS = [
+      'https://generalfox.pages.dev/api/posts',
       '/api/posts',
       '/functions/api/posts',
       '/functions/api/posts.js',
-      'https://generalfox.pages.dev/api/posts',
       'https://www.generalfox.kr/api/posts',
       '/api/generalfox',
       '/api/notion-generalfox',
@@ -1180,6 +1180,7 @@
       const summary =
         extractPlainText(raw.summary) ||
         extractPlainText(raw.excerpt) ||
+        extractPlainText(raw.description) ||
         extractPlainText(fields.summary) ||
         extractPlainText(fields.요약) ||
         extractPlainText(fields.Description) ||
@@ -1190,6 +1191,8 @@
       const content =
         extractPlainText(raw.content) ||
         extractPlainText(raw.body) ||
+        extractPlainText(raw.translation) ||
+        extractPlainText(raw.description) ||
         extractPlainText(raw.markdown) ||
         extractPlainText(raw.text) ||
         extractPlainText(fields.content) ||
