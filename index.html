@@ -2490,7 +2490,7 @@
       const generalfoxAvatarUrl =
         'https://blogpfthumb-phinf.pstatic.net/MjAyMjAyMTlfNDYg/MDAxNjQ1MjQ3NzcwNTEx.nXEaLJM4-7kdYyl-KgRXOBEVr3LeMqIzdMnnMNjzAXgg.yzS8mNimU_BkcsjLXyrzqecGo77WDPe7eDZ1Wxxtxe0g.PNG.thegeneralfox/Wilder_Fox_31.png/Wilder%2BFox%2B31.png?type=w161';
       const bzcfAvatarUrl =
-        'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQWkAtxzHl9cWFk2IPedbEC_neVqGUz6wPzf8WxZ8PS6g&s';
+        'https://scontent-icn2-1.cdninstagram.com/v/t51.2885-19/248583591_388314786306429_3963070327326656096_n.jpg?efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLmRqYW5nby40MDAuYzIifQ&_nc_ht=scontent-icn2-1.cdninstagram.com&_nc_cat=109&_nc_oc=Q6cZ2gH0OQO-srthr8_ADZfGRgNbLMBpAY0GjTfkWF-QsQP7fXcSx5HyjaudXX5sxve-MbY&_nc_ohc=s-3oXyVaEIMQ7kNvwH_d2QF&_nc_gid=XsvGcbuPc4CI3prAKlGNMA&edm=AONqaaQBAAAA&ccb=7-5&_nc_ct=RQAsPBUCFQIAAAA&oh=00_AQVEcx2BE-LrcC9rd36Yj04n5ilsIr0Z6kjeBgVkZOyCdw&oe=6B1C1DA5&_nc_sid=4e3341';
 
       const allItems = Array.isArray(state.generalfoxItems) ? state.generalfoxItems : [];
       const kinds = ['전체', ...Array.from(new Set(allItems.map((it) => it.kind).filter(Boolean)))];
@@ -2593,7 +2593,7 @@
 
                 <div class="pt-3 border-t border-stone-100 flex flex-wrap items-center gap-2">
                   <a
-                    href="https://www.instagram.com/"
+                    href="https://www.instagram.com/hrznpress"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
@@ -2601,7 +2601,7 @@
                     인스타그램 ↗
                   </a>
                   <a
-                    href="https://t.me/"
+                    href="https://t.me/hrznpress"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
@@ -2609,7 +2609,7 @@
                     텔레그램 ↗
                   </a>
                   <a
-                    href="mailto:contact@horizonpress.kr"
+                    href="mailto:horizonpresskr@gmail.com"
                     class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
                   >
                     이메일 보내기 ✉
@@ -2676,18 +2676,20 @@
                             ? `<div class="py-10 text-center space-y-2">
                                  <p class="text-sm font-semibold text-stone-800">본문을 불러오는 중입니다...</p>
                                  <p class="text-xs text-stone-500">노션 페이지 본문 블록을 가져오고 있습니다.</p>
-<div class="pt-4 border-t border-stone-200/80 flex items-center justify-between">
-  <button
-    type="button"
-    onclick="closeGeneralfoxNotionReader()"
-    class="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-stone-950 cursor-pointer"
-  >
-    ← Archive by generalfox 목록으로
-  </button>
-</div>`
+                               </div>`
                             : renderedBody ||
                               `<p class="text-sm text-stone-500 py-4">${escapeHtml(state.generalfoxDetailError || '표시할 본문 내용이 없습니다.')}</p>`
                         }
+                      </div>
+
+                      <div class="pt-4 border-t border-stone-200/80 flex items-center justify-between">
+                        <button
+                          type="button"
+                          onclick="closeGeneralfoxNotionReader()"
+                          class="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-700 hover:text-stone-950 cursor-pointer"
+                        >
+                          ← Archive by generalfox 목록으로
+                        </button>
                       </div>
                     </div>
                   `;
