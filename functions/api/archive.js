@@ -121,4 +121,161 @@ function normalizeImagesField(imageField) {
       .map((item) => {
         if (!item) return '';
         if (typeof item === 'string') return item.trim();
-        return (item.thumbnails && item.thumbnails.large && item.thumbnails.large.
+        return (item.thumbnails && item.thumbnails.large && item.thumbnails.large.url) || item.url || '';
+      })
+      .filter(Boolean);
+  }
+
+  if (typeof imageField === 'string') {
+    return imageField
+      .split(/[\r\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  return [];
+}
+
+function jsonResponse(body, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...extraHeaders
+    }
+  });
+}
+
+export async function onRequestGet(context) {
+  const { env } = context;
+  const token = env.AIRTABLE_TOKEN;
+  const baseId = env.AIRTABLE_BASE_ID;
+
+  if (!token || !baseId) {
+    return jsonResponse(
+      { error: 'Cloudflare 환경 변수(AIRTABLE_TOKEN, AIRTABLE_BASE_ID)가 설정되지 않았습니다.' },
+      500
+    );
+  }
+
+  try {
+    const [bookRecords, sectionRecords, materialRecords] = await Promise.all([
+      fetchAllRecords(baseId, token, TABLE_BOOKS, 'order'),
+      fetchAllRecords(baseId, token, TABLE_SECTIONS, 'order'),
+      fetchAllRecords(baseId, token, TABLE_MATERIALS, 'order')
+    ]);
+
+    const materialsBySectionRecordId = new Map();
+    for (const rec of materialRecords) {
+      const f = rec.fields || {};
+      const isPublished = f.published === true || f.Published === true;
+      if (!isPublished) continue;
+
+      const linkedSections = Array.isArray(f.section) ? f.section : [];
+      const attachmentUrl = normalizeAttachmentUrl(f.attachment);
+      const rawImages = f.images || f.Images || f.image || f.imageUrl || null;
+
+      const materialObj = {
+        type: f.type || 'quote',
+        page: f.page || '',
+        title: f.title || '제목 없음',
+        meta: f.meta || (f.page ? `${f.page} 보충 자료` : ''),
+        description: f.description || '',
+        quoteText: f.quoteText || '',
+        chartData: parseChartJson(f.chartJson),
+        images: normalizeImagesField(rawImages),
+        externalUrl: f.externalUrl || attachmentUrl || ''
+      };
+
+      for (const secRecId of linkedSections) {
+        if (!materialsBySectionRecordId.has(secRecId)) {
+          materialsBySectionRecordId.set(secRecId, []);
+        }
+        materialsBySectionRecordId.get(secRecId).push(materialObj);
+      }
+    }
+
+    const sectionsByBookRecordId = new Map();
+    for (const rec of sectionRecords) {
+      const f = rec.fields || {};
+      const linkedBooks = Array.isArray(f.book) ? f.book : [];
+      const sectionObj = {
+        id: f.slug || rec.id,
+        chapterTitle: f.chapterTitle || '본문 차례',
+        title: f.title || '차례 항목',
+        pageRange: f.pageRange || '',
+        materials: materialsBySectionRecordId.get(rec.id) || []
+      };
+
+      for (const bookRecId of linkedBooks) {
+        if (!sectionsByBookRecordId.has(bookRecId)) {
+          sectionsByBookRecordId.set(bookRecId, []);
+        }
+        sectionsByBookRecordId.get(bookRecId).push(sectionObj);
+      }
+    }
+
+    const archive = bookRecords
+      .filter((rec) => {
+        const f = rec.fields || {};
+        return f.published === true || f.Published === true;
+      })
+      .map((rec) => {
+        const f = rec.fields || {};
+        const coverUrl = normalizeAttachmentUrl(f.coverImage);
+        const rawPreviewPdf = f.previewPdfUrl || f.preview_pdf_url || f.PreviewPdfUrl || '';
+        const previewPdfUrl = Array.isArray(rawPreviewPdf)
+          ? normalizeAttachmentUrl(rawPreviewPdf)
+          : String(rawPreviewPdf || '').trim();
+        const bookSections = sectionsByBookRecordId.get(rec.id) || [];
+
+        const chaptersMap = new Map();
+        for (const sec of bookSections) {
+          if (!chaptersMap.has(sec.chapterTitle)) {
+            chaptersMap.set(sec.chapterTitle, {
+              chapterTitle: sec.chapterTitle,
+              sections: []
+            });
+          }
+          chaptersMap.get(sec.chapterTitle).sections.push({
+            id: sec.id,
+            title: sec.title,
+            pageRange: sec.pageRange,
+            materials: sec.materials
+          });
+        }
+
+        return {
+          id: f.slug || rec.id,
+          title: f.title || '제목 미정',
+          subtitle: f.subtitle || '',
+          authors: f.authors || '',
+          category: f.category || '도서',
+          pubDate: f.publisher || '호라이즌프레스',
+          isbn: f.isbn || '',
+          releaseDate: f.releaseDate || '',
+          storeUrl: f.storeUrl || 'https://mkt.shopping.naver.com/link/683e88a5e625370ec15b0f15',
+          coverImage: coverUrl,
+          previewPdfUrl,
+          coverThemeClass: f.coverThemeClass || 'bg-zinc-950 text-stone-100',
+          summary: f.summary || '',
+          chapters: Array.from(chaptersMap.values())
+        };
+      });
+
+    return jsonResponse(
+      { books: archive },
+      200,
+      { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' }
+    );
+  } catch (error) {
+    console.error('[functions/api/archive] Error:', error);
+    return jsonResponse(
+      { error: error && error.message ? error.message : 'Airtable 데이터를 불러오지 못했습니다.' },
+      500
+    );
+  }
+}
+```
+
+혹시 이 코드를 넣어도 `/api/archive`에서 오류가 나면, 화면에 뜨는 **에러 메시지**만 알려주시면 바로 고쳐드릴게요.
