@@ -140,6 +140,15 @@
       0% { opacity: 0.45; transform: rotateY(10deg) scale(0.992); }
       100% { opacity: 1; transform: rotateY(0deg) scale(1); }
     }
+
+    @keyframes tickerFadeIn {
+      0% { opacity: 0; transform: translateY(5px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    .wiki-ticker-item {
+      animation: tickerFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
   </style>
 </head>
 <body>
@@ -1130,6 +1139,7 @@
       searchQuery: '',
       isComposing: false,
       selectedBookId: archiveBooks[0] ? archiveBooks[0].id : null,
+      catalogTickerIndexByBook: {},
       activeChapterId: null,
       activeSectionId: null,
       activeMaterialKey: null,
@@ -1898,38 +1908,46 @@
                       </span>
                     </div>
 
-                    <div class="mt-3 bg-stone-50/90 border border-stone-200/70 rounded-xl p-3.5">
-                      <ul class="space-y-1.5">
-                        ${
-                          recentUpdates.length > 0
-                            ? recentUpdates
-                                .map((item, idx) => {
-                                  const isNewest = idx === 0;
-                                  const dotCls = isNewest ? bookTheme.highlightDotActive : 'bg-stone-300';
-                                  return `
-                          <li>
-                            <button
-                              type="button"
-                              onclick="navigateToBook('${book.id}', '${item.sectionId}')"
-                              class="w-full text-left flex items-center justify-between gap-2 group cursor-pointer py-0.5"
-                            >
-                              <span class="flex items-center gap-2 min-w-0">
-                                <span class="w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}"></span>
-                                <span class="text-xs font-medium text-stone-800 group-hover:text-stone-950 group-hover:underline truncate">
-                                  ${escapeHtml(item.title)}
-                                </span>
-                              </span>
-                              <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold border ${bookTheme.pageTag}">
-                                ${escapeHtml(item.pageLabel)}
-                              </span>
-                            </button>
-                          </li>
-                        `;
-                                })
-                                .join('')
-                            : `<li class="text-xs text-stone-400 py-1">등록된 보충 자료가 준비 중입니다.</li>`
-                        }
-                      </ul>
+                    <div
+                      data-wiki-ticker-card="${escapeHtml(book.id)}"
+                      onmouseenter="setCatalogTickerPaused('${escapeHtml(book.id)}', true)"
+                      onmouseleave="setCatalogTickerPaused('${escapeHtml(book.id)}', false)"
+                      class="mt-3 bg-stone-50/90 border border-stone-200/70 rounded-xl px-3.5 py-2.5 min-h-[42px] flex items-center"
+                    >
+                      ${
+                        recentUpdates.length > 0
+                          ? (() => {
+                              const rawIdx = state.catalogTickerIndexByBook[book.id] || 0;
+                              const safeIdx = rawIdx % recentUpdates.length;
+                              const activeItem = recentUpdates[safeIdx];
+                              return `
+                        <button
+                          type="button"
+                          data-wiki-ticker-btn="${escapeHtml(book.id)}"
+                          onclick="navigateToBook('${book.id}', '${activeItem.sectionId}')"
+                          class="wiki-ticker-item w-full text-left flex items-center justify-between gap-2.5 group cursor-pointer"
+                        >
+                          <span class="flex items-center gap-2 min-w-0">
+                            <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.highlightDotActive}"></span>
+                            <span data-ticker-title class="text-xs font-medium text-stone-800 group-hover:text-stone-950 group-hover:underline truncate">
+                              ${escapeHtml(activeItem.title)}
+                            </span>
+                          </span>
+                          <span class="flex items-center gap-1.5 shrink-0">
+                            <span data-ticker-page class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${bookTheme.pageTag}">
+                              ${escapeHtml(activeItem.pageLabel)}
+                            </span>
+                            ${
+                              recentUpdates.length > 1
+                                ? `<span data-ticker-count class="text-[10px] font-medium text-stone-400 tabular-nums">${safeIdx + 1}/${recentUpdates.length}</span>`
+                                : ''
+                            }
+                          </span>
+                        </button>
+                      `;
+                            })()
+                          : `<p class="text-xs text-stone-400">등록된 보충 자료가 준비 중입니다.</p>`
+                      }
                     </div>
                   </div>
 
@@ -3612,6 +3630,67 @@
         setTimeout(() => scrollToSection(targetSectionId, false), 100);
       }
     });
+
+    const CATALOG_TICKER_PAUSED = new Set();
+
+    function setCatalogTickerPaused(bookId, paused) {
+      if (!bookId) return;
+      if (paused) {
+        CATALOG_TICKER_PAUSED.add(bookId);
+      } else {
+        CATALOG_TICKER_PAUSED.delete(bookId);
+      }
+    }
+
+    function getBookTickerItems(book) {
+      if (!book || !Array.isArray(book.chapters)) return [];
+      const allSections = book.chapters.flatMap((ch) => ch.sections || []);
+      return allSections
+        .flatMap((sec) =>
+          (sec.materials || []).map((mat) => ({
+            sectionId: sec.id,
+            pageLabel: mat.page || sec.pageRange,
+            title: mat.title
+          }))
+        )
+        .reverse()
+        .slice(0, 3);
+    }
+
+    function stepCatalogWikiTickers() {
+      if (state.view !== 'catalog') return;
+      const filteredBooks = getFilteredBooks();
+
+      filteredBooks.forEach((book) => {
+        if (CATALOG_TICKER_PAUSED.has(book.id)) return;
+        const items = getBookTickerItems(book);
+        if (items.length <= 1) return;
+
+        const nextIdx = ((state.catalogTickerIndexByBook[book.id] || 0) + 1) % items.length;
+        state.catalogTickerIndexByBook[book.id] = nextIdx;
+        const activeItem = items[nextIdx];
+
+        const btnEl = document.querySelector(`[data-wiki-ticker-btn="${CSS.escape(book.id)}"]`);
+        if (!btnEl) return;
+
+        btnEl.setAttribute('onclick', `navigateToBook('${book.id}', '${activeItem.sectionId}')`);
+        const titleEl = btnEl.querySelector('[data-ticker-title]');
+        const pageEl = btnEl.querySelector('[data-ticker-page]');
+        const countEl = btnEl.querySelector('[data-ticker-count]');
+
+        if (titleEl) titleEl.textContent = activeItem.title;
+        if (pageEl) pageEl.textContent = activeItem.pageLabel;
+        if (countEl) countEl.textContent = `${nextIdx + 1}/${items.length}`;
+
+        btnEl.classList.remove('wiki-ticker-item');
+        void btnEl.offsetWidth;
+        btnEl.classList.add('wiki-ticker-item');
+      });
+    }
+
+    if (!window.__catalogTickerInterval) {
+      window.__catalogTickerInterval = setInterval(stepCatalogWikiTickers, 3500);
+    }
 
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', initArchiveApp);
