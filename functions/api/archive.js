@@ -184,6 +184,16 @@ export async function onRequestGet(context) {
         quoteText: f.quoteText || '',
         chartData: parseChartJson(f.chartJson),
         images: normalizeImagesField(rawImages),
+        youtubeUrl:
+          f.youtubeUrl ||
+          f.youtube_url ||
+          f.youtube ||
+          f.videoUrl ||
+          f.video_url ||
+          f.embedUrl ||
+          f.embed_url ||
+          '',
+        youtubeId: f.youtubeId || f.youtube_id || '',
         externalUrl: f.externalUrl || attachmentUrl || ''
       };
 
