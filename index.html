@@ -37,90 +37,80 @@
       font-family: 'Oswald', 'Inter', sans-serif;
     }
 
-    .horizon-eclipse-stage {
+    .horizon-symbol-stage {
       position: relative;
       display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .horizon-eclipse-glow {
-      position: absolute;
-      width: 220px;
-      height: 220px;
-      border-radius: 9999px;
-      background: radial-gradient(
-        circle at 30% 28%,
-        rgba(255, 224, 163, 0.58) 0%,
-        rgba(217, 155, 67, 0.24) 36%,
-        rgba(217, 155, 67, 0) 70%
-      );
-      transform: translate(-10px, -10px);
-      pointer-events: none;
-    }
-
-    @media (min-width: 640px) {
-      .horizon-eclipse-glow {
-        width: 280px;
-        height: 280px;
-        transform: translate(-14px, -14px);
-      }
-    }
-
-    .horizon-eclipse-disc {
-      position: relative;
-      z-index: 10;
-      width: 196px;
-      height: 196px;
-      border-radius: 9999px;
-      background: radial-gradient(circle at 32% 28%, #1c1b19 0%, #111111 65%, #0c0c0b 100%);
-      box-shadow:
-        0 18px 38px rgba(17, 17, 17, 0.18),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-      display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
       padding: 20px;
     }
 
+    .horizon-symbol-sun-glow {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      width: 140px;
+      height: 140px;
+      transform: translateX(-50%);
+      border-radius: 9999px;
+      background: radial-gradient(
+        circle at 50% 42%,
+        rgba(255, 224, 163, 0.42) 0%,
+        rgba(217, 155, 67, 0.14) 45%,
+        rgba(217, 155, 67, 0) 72%
+      );
+      pointer-events: none;
+    }
+
     @media (min-width: 640px) {
-      .horizon-eclipse-disc {
-        width: 248px;
-        height: 248px;
-        padding: 24px;
+      .horizon-symbol-sun-glow {
+        width: 176px;
+        height: 176px;
+      }
+    }
+
+    .horizon-symbol-img {
+      position: relative;
+      z-index: 10;
+      width: 156px;
+      height: 156px;
+      object-fit: contain;
+      filter: drop-shadow(0 10px 22px rgba(17, 17, 17, 0.08));
+    }
+
+    @media (min-width: 640px) {
+      .horizon-symbol-img {
+        width: 196px;
+        height: 196px;
       }
     }
   </style>
 </head>
 <body class="min-h-screen bg-[#F2EFE9] text-stone-900 flex flex-col items-center justify-center px-6 py-12">
-  <main class="flex flex-col items-center justify-center text-center space-y-7">
-    <div class="inline-flex items-center justify-center">
+  <main class="flex flex-col items-center justify-center text-center space-y-6">
+    <div class="horizon-symbol-stage">
+      <div class="horizon-symbol-sun-glow" aria-hidden="true"></div>
       <img
         src="symbol.png"
-        alt="Horizon Press Symbol"
-        class="w-24 h-24 sm:w-32 sm:h-32 object-contain select-none opacity-95"
+        alt="Horizon Press Symbol — 해, 수면, 그리고 지하"
+        class="horizon-symbol-img select-none opacity-95"
         onerror="this.style.display='none';"
       />
     </div>
 
-    <div class="horizon-eclipse-stage">
-      <div class="horizon-eclipse-glow" aria-hidden="true"></div>
-      <div class="horizon-eclipse-disc text-[#F2EFE9]">
-        <h1 class="font-serif-kr text-2xl sm:text-3xl font-bold tracking-wide leading-snug select-none">
-          Coming Soon
-        </h1>
+    <div class="space-y-3.5">
+      <h1 class="font-serif-kr text-4xl sm:text-6xl font-bold tracking-tight text-stone-950 leading-tight select-none">
+        Coming Soon
+      </h1>
+      <div class="inline-flex items-center justify-center pt-1">
+        <img
+          src="horizon press_Standard (1).png"
+          alt="Horizon Press"
+          onload="autoCropTransparentLogo(this)"
+          class="h-10 sm:h-12 w-auto max-w-[260px] sm:max-w-[320px] object-contain select-none opacity-95"
+          onerror="this.style.display='none';"
+        />
       </div>
-    </div>
-
-    <div class="inline-flex items-center justify-center pt-1">
-      <img
-        src="horizon press_Standard (1).png"
-        alt="Horizon Press"
-        onload="autoCropTransparentLogo(this)"
-        class="h-10 sm:h-12 w-auto max-w-[260px] sm:max-w-[320px] object-contain select-none opacity-95"
-        onerror="this.style.display='none';"
-      />
     </div>
   </main>
 
@@ -286,3 +276,6 @@
   </script>
 </body>
 </html>
+```[cite: 13]
+
+필요하시면 이 화면에서 빛 번짐 정도나 여백을 추가로 손볼지 말씀해 주세요.
