@@ -26,6 +26,7 @@
       color: var(--ink-black);
       margin: 0;
       padding: 0;
+      overflow-x: hidden;
     }
 
     .font-serif-kr {
@@ -35,6 +36,61 @@
     .font-display {
       font-family: 'Oswald', 'Inter', sans-serif;
     }
+
+    .horizon-eclipse-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .horizon-eclipse-glow {
+      position: absolute;
+      width: 220px;
+      height: 220px;
+      border-radius: 9999px;
+      background: radial-gradient(
+        circle at 30% 28%,
+        rgba(255, 224, 163, 0.58) 0%,
+        rgba(217, 155, 67, 0.24) 36%,
+        rgba(217, 155, 67, 0) 70%
+      );
+      transform: translate(-10px, -10px);
+      pointer-events: none;
+    }
+
+    @media (min-width: 640px) {
+      .horizon-eclipse-glow {
+        width: 280px;
+        height: 280px;
+        transform: translate(-14px, -14px);
+      }
+    }
+
+    .horizon-eclipse-disc {
+      position: relative;
+      z-index: 10;
+      width: 196px;
+      height: 196px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 32% 28%, #1c1b19 0%, #111111 65%, #0c0c0b 100%);
+      box-shadow:
+        0 18px 38px rgba(17, 17, 17, 0.18),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .horizon-eclipse-disc {
+        width: 248px;
+        height: 248px;
+        padding: 24px;
+      }
+    }
   </style>
 </head>
 <body class="min-h-screen bg-[#F2EFE9] text-stone-900 flex flex-col items-center justify-center px-6 py-12">
@@ -43,24 +99,28 @@
       <img
         src="symbol.png"
         alt="Horizon Press Symbol"
-        class="w-28 h-28 sm:w-36 sm:h-36 object-contain select-none opacity-95"
+        class="w-24 h-24 sm:w-32 sm:h-32 object-contain select-none opacity-95"
         onerror="this.style.display='none';"
       />
     </div>
 
-    <div class="space-y-3.5">
-      <h1 class="font-serif-kr text-4xl sm:text-6xl font-bold tracking-tight text-stone-950 leading-tight select-none">
-        Coming Soon
-      </h1>
-      <div class="inline-flex items-center justify-center pt-1">
-        <img
-          src="horizon press_Standard (1).png"
-          alt="Horizon Press"
-          onload="autoCropTransparentLogo(this)"
-          class="h-10 sm:h-12 w-auto max-w-[260px] sm:max-w-[320px] object-contain select-none opacity-95"
-          onerror="this.style.display='none';"
-        />
+    <div class="horizon-eclipse-stage">
+      <div class="horizon-eclipse-glow" aria-hidden="true"></div>
+      <div class="horizon-eclipse-disc text-[#F2EFE9]">
+        <h1 class="font-serif-kr text-2xl sm:text-3xl font-bold tracking-wide leading-snug select-none">
+          Coming Soon
+        </h1>
       </div>
+    </div>
+
+    <div class="inline-flex items-center justify-center pt-1">
+      <img
+        src="horizon press_Standard (1).png"
+        alt="Horizon Press"
+        onload="autoCropTransparentLogo(this)"
+        class="h-10 sm:h-12 w-auto max-w-[260px] sm:max-w-[320px] object-contain select-none opacity-95"
+        onerror="this.style.display='none';"
+      />
     </div>
   </main>
 
