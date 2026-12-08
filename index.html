@@ -1480,12 +1480,24 @@
     }
 
     function closeGeneralfoxNotionReader() {
+      const targetPostId = state.activeGeneralfoxPostId;
       state.activeGeneralfoxPostId = null;
       state.generalfoxDetailLoading = false;
       state.generalfoxDetailError = '';
       safeUpdateHash('#generalfox');
       renderApp();
-      scrollToGeneralfoxSection(true);
+      if (targetPostId) {
+        setTimeout(() => {
+          const cardEl = document.getElementById(`gf-card-${targetPostId}`);
+          if (cardEl) {
+            cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          } else {
+            scrollToGeneralfoxSection(true);
+          }
+        }, 40);
+      } else {
+        scrollToGeneralfoxSection(true);
+      }
     }
 
     function setGeneralfoxKindFilter(kindName) {
@@ -1588,7 +1600,12 @@
 
       renderApp();
 
-      if (sectionId) {
+      if (sectionId === 'preview') {
+        setTimeout(() => {
+          const el = document.getElementById('book-preview-section');
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 80);
+      } else if (sectionId) {
         setTimeout(() => scrollToSection(sectionId, true), 80);
       } else {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1894,7 +1911,30 @@
       document.body.appendChild(modal);
     }
 
-    function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
+        function extractYouTubeEmbedUrl(mat) {
+      if (!mat || typeof mat !== 'object') return '';
+      const raw =
+        mat.youtubeUrl ||
+        mat.youtube_url ||
+        mat.youtube ||
+        mat.videoUrl ||
+        mat.video_url ||
+        mat.embedUrl ||
+        mat.embed_url ||
+        '';
+      const idDirect = String(mat.youtubeId || mat.youtube_id || '').trim();
+      const extractId = (str) => {
+        if (!str) return '';
+        const s = String(str).trim();
+        if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+        const m = s.match(/(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+        return m && m[1] ? m[1] : '';
+      };
+      const vid = extractId(raw) || extractId(idDirect);
+      return vid ? `https://www.youtube.com/embed/${vid}` : '';
+    }
+
+function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
       const directUrl = `#book/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
       const externalLinks = parseExternalLinks(
         mat.externalLinks ?? mat.external_links ?? mat.links ?? mat.externalUrl ?? mat.external_url ?? ''
@@ -2033,6 +2073,27 @@
                       `;
                     })
                     .join('')}
+                </div>
+              `;
+            })()
+          }
+
+          ${
+            (() => {
+              const ytEmbedUrl = extractYouTubeEmbedUrl(mat);
+              if (!ytEmbedUrl) return '';
+              return `
+                <div class="mb-4 pl-[14px]">
+                  <div class="relative w-full max-w-xl aspect-video rounded-xl overflow-hidden border border-stone-200/90 bg-stone-950">
+                    <iframe
+                      src="${escapeHtml(ytEmbedUrl)}"
+                      title="${escapeHtml(mat.title || '유튜브 영상')}"
+                      loading="lazy"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowfullscreen
+                      class="w-full h-full border-0"
+                    ></iframe>
+                  </div>
                 </div>
               `;
             })()
@@ -2240,7 +2301,7 @@
       }
 
       return `
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-7">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           ${filteredBooks
             .map((book) => {
               const bookTheme = resolveBookTheme(book);
@@ -2490,7 +2551,7 @@
       const generalfoxAvatarUrl =
         'https://blogpfthumb-phinf.pstatic.net/MjAyMjAyMTlfNDYg/MDAxNjQ1MjQ3NzcwNTEx.nXEaLJM4-7kdYyl-KgRXOBEVr3LeMqIzdMnnMNjzAXgg.yzS8mNimU_BkcsjLXyrzqecGo77WDPe7eDZ1Wxxtxe0g.PNG.thegeneralfox/Wilder_Fox_31.png/Wilder%2BFox%2B31.png?type=w161';
       const bzcfAvatarUrl =
-        'https://scontent-icn2-1.cdninstagram.com/v/t51.2885-19/248583591_388314786306429_3963070327326656096_n.jpg?efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLmRqYW5nby40MDAuYzIifQ&_nc_ht=scontent-icn2-1.cdninstagram.com&_nc_cat=109&_nc_oc=Q6cZ2gH0OQO-srthr8_ADZfGRgNbLMBpAY0GjTfkWF-QsQP7fXcSx5HyjaudXX5sxve-MbY&_nc_ohc=s-3oXyVaEIMQ7kNvwH_d2QF&_nc_gid=XsvGcbuPc4CI3prAKlGNMA&edm=AONqaaQBAAAA&ccb=7-5&_nc_ct=RQAsPBUCFQIAAAA&oh=00_AQVEcx2BE-LrcC9rd36Yj04n5ilsIr0Z6kjeBgVkZOyCdw&oe=6B1C1DA5&_nc_sid=4e3341';
+        'https://yt3.googleusercontent.com/tlm3iqhvMtySBI9Y3AHWtrFkWp8Sd5K4eLi1f227633W9ubE26t0-9RHA-2ubp1eeLg7MsxnFQ=s160-c-k-c0x00ffffff-no-rj';
 
       const allItems = Array.isArray(state.generalfoxItems) ? state.generalfoxItems : [];
       const kinds = ['전체', ...Array.from(new Set(allItems.map((it) => it.kind).filter(Boolean)))];
@@ -2767,7 +2828,7 @@
               ${filteredItems
                 .map(
                   (item) => `
-                <article class="bg-white/90 border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
+                <article id="gf-card-${escapeHtml(item.id)}" class="scroll-mt-24 bg-white/90 border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
                   <div class="space-y-2">
                     <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
                       <span class="px-2 py-0.5 rounded bg-stone-900/10 text-stone-900 font-semibold">${escapeHtml(item.kind)}</span>
@@ -3314,7 +3375,7 @@
         setTimeout(() => mountStPageFlipIfReady(book.id, pdfUrl, pdfPages), 20);
 
         return `
-          <section class="bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
+          <section id="book-preview-section" class="scroll-mt-24 bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-6 shadow-xs transition-all duration-300 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
               <div class="flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
@@ -3456,7 +3517,7 @@
       const [leftPage, rightPage] = spreads[safeSpreadIdx];
 
       return `
-        <section class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-5">
+        <section id="book-preview-section" class="scroll-mt-24 bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
             <div class="flex items-center gap-2">
               <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
@@ -4176,7 +4237,7 @@
           if (targetSectionId === 'preview') {
             state.activeSectionId = null;
             state.detailTab = 'preview';
-            return null;
+            return 'preview';
           }
           if (targetSectionId === 'wiki') {
             state.activeSectionId = null;
@@ -4200,7 +4261,12 @@
 
         if (state.view === 'detail' && initialSectionId) {
           setTimeout(() => {
-            scrollToSection(initialSectionId, false);
+            if (initialSectionId === 'preview') {
+              const el = document.getElementById('book-preview-section');
+              if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+            } else {
+              scrollToSection(initialSectionId, false);
+            }
           }, 120);
         }
 
@@ -4211,7 +4277,12 @@
           renderApp();
           if (state.view === 'detail' && syncedSectionId) {
             setTimeout(() => {
-              scrollToSection(syncedSectionId, false);
+              if (syncedSectionId === 'preview') {
+                const el = document.getElementById('book-preview-section');
+                if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+              } else {
+                scrollToSection(syncedSectionId, false);
+              }
             }, 120);
           }
         }
@@ -4270,7 +4341,14 @@
       const targetSectionId = applyRouteFromHash();
       renderApp();
       if (state.view === 'detail' && targetSectionId) {
-        setTimeout(() => scrollToSection(targetSectionId, false), 100);
+        setTimeout(() => {
+          if (targetSectionId === 'preview') {
+            const el = document.getElementById('book-preview-section');
+            if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+          } else {
+            scrollToSection(targetSectionId, false);
+          }
+        }, 100);
       }
     });
 
