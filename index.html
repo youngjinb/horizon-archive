@@ -1556,12 +1556,51 @@
       renderApp();
     }
 
+    let __IS_POPSTATE_NAV = false;
+
     function safeUpdateHash(newHash) {
       try {
+        if (__IS_POPSTATE_NAV) return;
         if (window.location.hash !== newHash) {
-          window.history.replaceState(null, '', newHash);
+          window.history.pushState({ lmdxHash: newHash }, '', newHash);
         }
-      } catch (_e) {}
+      } catch (_e) {
+        try {
+          if (window.location.hash !== newHash) {
+            window.location.hash = newHash;
+          }
+        } catch (_e2) {}
+      }
+    }
+
+    if (!window.__lmdxPopstateBound) {
+      window.__lmdxPopstateBound = true;
+      window.addEventListener('popstate', () => {
+        __IS_POPSTATE_NAV = true;
+        try {
+          destroyStPageFlip();
+          const targetSectionId = applyRouteFromHash();
+          renderApp();
+          if (state.view === 'detail' && targetSectionId) {
+            setTimeout(() => {
+              if (targetSectionId === 'preview') {
+                const el = document.getElementById('book-preview-section');
+                if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+              } else {
+                scrollToSection(targetSectionId, false);
+              }
+            }, 100);
+          } else if (state.view === 'about' && !state.activeGeneralfoxPostId && isGeneralfoxSectionRoute()) {
+            setTimeout(() => scrollToGeneralfoxSection(false), 80);
+          } else if (state.view === 'catalog') {
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          }
+        } finally {
+          setTimeout(() => {
+            __IS_POPSTATE_NAV = false;
+          }, 0);
+        }
+      });
     }
 
     function navigateToCatalog() {
@@ -2301,7 +2340,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       }
 
       return `
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
           ${filteredBooks
             .map((book) => {
               const bookTheme = resolveBookTheme(book);
@@ -2319,27 +2358,26 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               const recentUpdates = allMaterialsNewestFirst;
 
               return `
-                <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
+                <div class="bg-white border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
                   <div>
                     <div class="cursor-pointer" onclick="navigateToBook('${book.id}')">
                       ${renderBookCover(book, 'card')}
                     </div>
 
-                    <div class="mt-4 cursor-pointer" onclick="navigateToBook('${book.id}')">
+                    <div class="mt-3 cursor-pointer" onclick="navigateToBook('${book.id}')">
                       <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
                         <span class="font-medium ${bookTheme.accentText}">${escapeHtml(book.category)}</span>
-                        <span>${escapeHtml(book.pubDate)}</span>
                       </div>
-                      <h2 class="font-serif-kr text-lg sm:text-xl font-bold text-stone-900 mt-1 hover:underline">
+                      <h2 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 mt-0.5 hover:underline">
                         ${escapeHtml(book.title)}
                       </h2>
-                      <p class="text-xs text-stone-600 mt-1 line-clamp-1">${escapeHtml(book.subtitle)}</p>
-                      <p class="text-xs text-stone-500 mt-1.5 line-clamp-1">${escapeHtml(book.authors)}</p>
+                      <p class="text-xs text-stone-600 mt-0.5 line-clamp-1">${escapeHtml(book.subtitle)}</p>
+                      <p class="text-xs text-stone-500 mt-1 line-clamp-1">${escapeHtml(book.authors)}</p>
                     </div>
 
-                    <div class="mt-4 pt-3.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500">
+                    <div class="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500">
                       <span class="font-bold tracking-wide text-stone-600">위키 자료 하이라이트</span>
-                      <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${bookTheme.badgeBg}">
+                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${bookTheme.badgeBg}">
                         <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
                         자료 총 ${totalCount}건
                       </span>
@@ -2349,7 +2387,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                       data-wiki-ticker-card="${escapeHtml(book.id)}"
                       onmouseenter="setCatalogTickerPaused('${escapeHtml(book.id)}', true)"
                       onmouseleave="setCatalogTickerPaused('${escapeHtml(book.id)}', false)"
-                      class="mt-3 bg-stone-50/90 border border-stone-200/70 rounded-xl px-3.5 py-2.5 min-h-[42px] flex items-center"
+                      class="mt-2 bg-stone-50/90 border border-stone-200/70 rounded-xl px-3 py-2 min-h-[38px] flex items-center"
                     >
                       ${
                         recentUpdates.length > 0
@@ -2388,12 +2426,12 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                     </div>
                   </div>
 
-                  <div class="mt-5 pt-4 border-t border-stone-100">
-                    <div class="flex items-center justify-between gap-3">
+                  <div class="mt-3.5 pt-3 border-t border-stone-100">
+                    <div class="flex items-center justify-between gap-2.5">
                       <button
                         type="button"
                         onclick="navigateToBook('${book.id}')"
-                        class="flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold ${bookTheme.hoverTintBtn} transition-colors cursor-pointer"
+                        class="flex-1 py-2 px-3.5 rounded-xl text-xs font-semibold ${bookTheme.hoverTintBtn} transition-colors cursor-pointer"
                       >
                         자세히 보기
                       </button>
@@ -2401,7 +2439,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                         href="${escapeHtml(sanitizeUrl(book.storeUrl, STORE_LINK))}"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="py-2.5 px-3.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                        class="py-2 px-3 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
                       >
                         도서 구매 ↗
                       </a>
@@ -2590,38 +2628,38 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-7">
-              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-5 sm:p-6 space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
+              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-4 sm:p-5 space-y-2.5">
                 <div>
-                  <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">FOUNDERS</span>
-                  <h2 class="font-serif-kr text-lg font-bold text-stone-900 mt-1">함께하는 이들</h2>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">FOUNDERS</span>
+                  <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">함께하는 이들</h2>
                 </div>
 
                 <div class="divide-y divide-stone-100 border-t border-stone-100">
-                  <div class="py-3 flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
+                  <div class="py-2 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 min-w-0">
                       <img
                         src="${escapeHtml(sanitizeUrl(generalfoxAvatarUrl, ''))}"
                         alt="generalfox(변영진)"
-                        class="w-10 h-10 rounded-full object-cover border border-stone-200 shrink-0 bg-stone-100"
+                        class="w-8 h-8 rounded-full object-cover border border-stone-200 shrink-0 bg-stone-100"
                         onerror="this.style.display='none';"
                       />
-                      <span class="font-semibold text-sm text-stone-900 truncate">generalfox(변영진)</span>
+                      <span class="font-semibold text-xs sm:text-sm text-stone-900 truncate">generalfox(변영진)</span>
                     </div>
                     <a
                       href="https://blog.naver.com/thegeneralfox"
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                      class="shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
                     >
                       블로그 ↗
                     </a>
                   </div>
 
-                  <div class="py-3 flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                      <div class="relative w-10 h-10 rounded-full border border-stone-200 shrink-0 bg-stone-900 text-stone-100 flex items-center justify-center overflow-hidden">
-                        <span class="font-display text-xs font-bold tracking-wider select-none">BZ</span>
+                  <div class="py-2 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <div class="relative w-8 h-8 rounded-full border border-stone-200 shrink-0 bg-stone-900 text-stone-100 flex items-center justify-center overflow-hidden">
+                        <span class="font-display text-[11px] font-bold tracking-wider select-none">BZ</span>
                         <img
                           src="${escapeHtml(sanitizeUrl(bzcfAvatarUrl, ''))}"
                           alt="BZCF"
@@ -2629,13 +2667,13 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                           onerror="this.remove();"
                         />
                       </div>
-                      <span class="font-semibold text-sm text-stone-900 truncate">BZCF</span>
+                      <span class="font-semibold text-xs sm:text-sm text-stone-900 truncate">BZCF</span>
                     </div>
                     <a
                       href="https://www.youtube.com/@B_ZCF"
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                      class="shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
                     >
                       유튜브 ↗
                     </a>
@@ -2643,16 +2681,16 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                 </div>
               </div>
 
-              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-5">
-                <div class="space-y-2.5">
-                  <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400">CONNECT</span>
-                  <h2 class="font-serif-kr text-lg font-bold text-stone-900">채널 및 문의</h2>
-                  <p class="text-sm text-stone-600 leading-relaxed">
+              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+                <div class="space-y-1.5">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">CONNECT</span>
+                  <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900">채널 및 문의</h2>
+                  <p class="text-xs sm:text-[13px] text-stone-600 leading-relaxed">
                     신간 DROP 소식과 위키 자료 업데이트, 독자 소통 채널과 이메일 문의를 한곳에 모았습니다.
                   </p>
                 </div>
 
-                <div class="pt-3 border-t border-stone-100 flex flex-wrap items-center gap-2">
+                <div class="pt-2.5 border-t border-stone-100 flex flex-wrap items-center gap-2">
                   <a
                     href="https://www.instagram.com/hrznpress"
                     target="_blank"
@@ -2815,14 +2853,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           }
 
           ${
-            state.generalfoxLoading
-              ? `
-            <div class="bg-white/90 border border-stone-200/90 rounded-2xl p-10 text-center space-y-2">
-              <p class="text-sm font-semibold text-stone-800">노션 아카이브에서 글을 불러오는 중입니다...</p>
-              <p class="text-xs text-stone-500">잠시만 기다려 주세요.</p>
-            </div>
-          `
-              : filteredItems.length > 0
+            filteredItems.length > 0
               ? `
             <div class="grid grid-cols-1 md:grid-cols-2 gap-7">
               ${filteredItems
@@ -3725,7 +3756,6 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               <div>
                 <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
                   <span class="font-medium ${bookTheme.accentText}">${escapeHtml(book.category)}</span>
-                  <span>${escapeHtml(book.pubDate)}</span>
                 </div>
                 <h1 class="font-serif-kr text-xl font-bold text-stone-900 mt-1">${escapeHtml(book.title)}</h1>
                 <p class="text-xs text-stone-600 mt-1 leading-relaxed">${escapeHtml(book.subtitle)}</p>
