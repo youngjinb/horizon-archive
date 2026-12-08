@@ -2143,18 +2143,45 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               ? `
             <div class="pl-[14px] flex flex-wrap items-center gap-2">
               ${externalLinks
-                .map(
-                  (linkItem) => `
-                <a
-                  href="${escapeHtml(linkItem.url)}"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
-                >
-                  ${escapeHtml(linkItem.label)} ↗
-                </a>
-              `
-                )
+                .map((linkItem) => {
+                  const internalBookMatch = String(linkItem.url || '').match(
+                    /(?:^|\/\/(?:horizonpress\.kr|horizon-archive-2pn\.pages\.dev))\/?#book\/([^/]+)(?:\/(.+))?$/i
+                  );
+
+                  if (internalBookMatch) {
+                    const targetBookId = decodeURIComponent(internalBookMatch[1]);
+                    const targetSectionId = internalBookMatch[2]
+                      ? decodeURIComponent(internalBookMatch[2])
+                      : null;
+                    const targetBook = archiveBooks.find((b) => b.id === targetBookId);
+                    const targetTheme = targetBook ? resolveBookTheme(targetBook) : bookTheme;
+                    const onclickCall = targetSectionId
+                      ? `navigateToBook('${escapeHtml(targetBookId)}', '${escapeHtml(targetSectionId)}')`
+                      : `navigateToBook('${escapeHtml(targetBookId)}')`;
+
+                    return `
+                      <button
+                        type="button"
+                        onclick="${onclickCall}"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-transparent ${targetTheme.softTintBtn} transition-colors cursor-pointer"
+                      >
+                        <span class="w-1.5 h-1.5 rounded-full ${targetTheme.dotColor}"></span>
+                        <span>연관 도서 · ${escapeHtml(linkItem.label)} →</span>
+                      </button>
+                    `;
+                  }
+
+                  return `
+                    <a
+                      href="${escapeHtml(linkItem.url)}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                    >
+                      ${escapeHtml(linkItem.label)} ↗
+                    </a>
+                  `;
+                })
                 .join('')}
             </div>
           `
