@@ -26,7 +26,6 @@
       color: var(--ink-black);
       margin: 0;
       padding: 0;
-      overflow-x: hidden;
     }
 
     .font-serif-kr {
@@ -36,153 +35,25 @@
     .font-display {
       font-family: 'Oswald', 'Inter', sans-serif;
     }
-
-    .horizon-line-wrap {
-      position: relative;
-      width: 100%;
-      max-width: 680px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .horizon-line-wrap::before,
-    .horizon-line-wrap::after {
-      content: "";
-      display: block;
-      width: 100%;
-      height: 1px;
-      background: linear-gradient(
-        90deg,
-        rgba(17, 17, 17, 0) 0%,
-        rgba(17, 17, 17, 0.22) 22%,
-        rgba(17, 17, 17, 0.22) 78%,
-        rgba(17, 17, 17, 0) 100%
-      );
-    }
-
-    .horizon-symbol-img {
-      width: 152px;
-      height: 152px;
-      object-fit: contain;
-    }
-
-    @media (min-width: 640px) {
-      .horizon-symbol-img {
-        width: 184px;
-        height: 184px;
-      }
-    }
   </style>
 </head>
 <body class="min-h-screen bg-[#F2EFE9] text-stone-900 flex flex-col items-center justify-center px-6 py-12">
-  <main class="w-full flex flex-col items-center justify-center text-center">
-    <div class="horizon-line-wrap py-8 sm:py-10 space-y-6">
-      <div class="inline-flex items-center justify-center">
-        <img
-          src="symbol.png"
-          alt="Horizon Press Symbol"
-          class="horizon-symbol-img select-none opacity-95"
-          onerror="this.style.display='none';"
-        />
-      </div>
-
-      <h1 class="font-serif-kr text-4xl sm:text-6xl font-bold tracking-tight text-stone-950 leading-tight select-none">
-        Coming Soon
-      </h1>
+  <main class="flex flex-col items-center justify-center text-center space-y-6">
+    <div class="inline-flex items-center justify-center">
+      <img
+        src="symbol.png"
+        alt="Horizon Press Symbol"
+        class="w-24 h-24 sm:w-28 sm:h-28 object-contain select-none opacity-95"
+        onerror="this.style.display='none';"
+      />
     </div>
+
+    <h1 class="font-serif-kr text-3xl sm:text-5xl font-bold tracking-tight text-stone-950 leading-tight select-none">
+      Coming Soon
+    </h1>
   </main>
 
   <script>
     function applyCroppedFaviconFromSymbol() {
       try {
         const probe = new Image();
-        probe.onload = function () {
-          try {
-            const w = probe.naturalWidth;
-            const h = probe.naturalHeight;
-            if (!w || !h) return;
-
-            const canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(probe, 0, 0);
-
-            const imgData = ctx.getImageData(0, 0, w, h);
-            const data = imgData.data;
-            let minX = w, minY = h, maxX = -1, maxY = -1;
-
-            for (let y = 0; y < h; y++) {
-              for (let x = 0; x < w; x++) {
-                const idx = (y * w + x) * 4;
-                const alpha = data[idx + 3];
-                const r = data[idx];
-                const g = data[idx + 1];
-                const b = data[idx + 2];
-                const isNearWhiteBg = r > 246 && g > 246 && b > 246 && alpha > 240;
-                if (alpha > 16 && !isNearWhiteBg) {
-                  if (x < minX) minX = x;
-                  if (x > maxX) maxX = x;
-                  if (y < minY) minY = y;
-                  if (y > maxY) maxY = y;
-                }
-              }
-            }
-
-            if (maxX <= minX || maxY <= minY) {
-              for (let y = 0; y < h; y++) {
-                for (let x = 0; x < w; x++) {
-                  const alpha = data[(y * w + x) * 4 + 3];
-                  if (alpha > 12) {
-                    if (x < minX) minX = x;
-                    if (x > maxX) maxX = x;
-                    if (y < minY) minY = y;
-                    if (y > maxY) maxY = y;
-                  }
-                }
-              }
-            }
-
-            if (maxX > minX && maxY > minY) {
-              const sw = maxX - minX + 1;
-              const sh = maxY - minY + 1;
-              const side = Math.max(sw, sh);
-              const outSize = 128;
-              const outCanvas = document.createElement('canvas');
-              outCanvas.width = outSize;
-              outCanvas.height = outSize;
-              const outCtx = outCanvas.getContext('2d');
-              outCtx.clearRect(0, 0, outSize, outSize);
-
-              const scale = (outSize * 0.94) / side;
-              const drawW = sw * scale;
-              const drawH = sh * scale;
-              const dx = (outSize - drawW) / 2;
-              const dy = (outSize - drawH) / 2;
-
-              outCtx.imageSmoothingEnabled = true;
-              outCtx.imageSmoothingQuality = 'high';
-              outCtx.drawImage(canvas, minX, minY, sw, sh, dx, dy, drawW, drawH);
-
-              const croppedUrl = outCanvas.toDataURL('image/png');
-              document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach((linkEl) => {
-                linkEl.setAttribute('type', 'image/png');
-                linkEl.setAttribute('href', croppedUrl);
-              });
-            }
-          } catch (_e) {}
-        };
-        probe.src = encodeURI('symbol.png');
-      } catch (_e) {}
-    }
-
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', applyCroppedFaviconFromSymbol);
-    } else {
-      applyCroppedFaviconFromSymbol();
-    }
-  </script>
-</body>
-</html>
