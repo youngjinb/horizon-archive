@@ -765,6 +765,24 @@
         coverImage: '썸네일_2.jpg',
         coverThemeClass: 'bg-zinc-950 text-stone-100',
         summary: '장기 복리 성과를 만들어 온 대표 산업재 기업들의 자본 배분과 운영 시스템 사례를 지면 너머의 표와 원문 비교, 강연 노트로 보충합니다.',
+        errata: [
+          {
+            edition: '초판 2쇄',
+            page: '40',
+            location: '위에서 9~10번째 줄',
+            before: 'CFM56 엔진을 단 737기는 3만 2,000대가 넘게 팔리며 가장 성공한 신제품으로 미국 역사에 길이 남았다.',
+            after: '**새** 엔진을 단 737기는 가장 성공한 신제품으로 미국 역사에 길이 남았고 **CFM56은 전 세계에서 누적** 3만 2,000대가 넘게 팔렸다.',
+            note: '737기가 아니라 CFM56 엔진의 판매량'
+          },
+          {
+            edition: '초판 2쇄',
+            page: '181',
+            location: '위에서 1번째 줄',
+            before: '그림 5.2 얼라이드 시그널의 태동기(1896~1986년)',
+            after: '~(**1920~1985**년)',
+            note: ''
+          }
+        ],
         previewPages: [
           {
             pageNum: 1,
@@ -1087,6 +1105,188 @@
         }, 0);
         return bookAcc + sectionSum;
       }, 0);
+    }
+
+    function normalizeErrataEntry(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      const f = raw.fields && typeof raw.fields === 'object' ? raw.fields : {};
+      const m = { ...f, ...raw };
+      const edition = String(m.edition ?? m.Edition ?? m.쇄수 ?? m.판쇄 ?? '초판 1쇄').trim() || '초판 1쇄';
+      const pageRaw = m.page ?? m.Page ?? m.쪽 ?? m.쪽수 ?? '';
+      const page = String(pageRaw).trim();
+      const location = String(m.location ?? m.Location ?? m.위치 ?? '').trim();
+      const before = String(m.before ?? m.Before ?? m.수정전 ?? m['수정 전'] ?? '').trim();
+      const after = String(m.after ?? m.After ?? m.수정후 ?? m['수정 후'] ?? '').trim();
+      const note = String(m.note ?? m.Note ?? m.비고 ?? m.설명 ?? '').trim();
+      if (!page && !before && !after) return null;
+      return { edition, page, location, before, after, note };
+    }
+
+    function getBookErrataList(book) {
+      if (!book || !Array.isArray(book.errata)) return [];
+      return book.errata.map(normalizeErrataEntry).filter(Boolean);
+    }
+
+    function formatErrataHighlightHtml(rawText, accentClass = 'text-[#7C231D] font-semibold') {
+      if (!rawText) return '';
+      const escaped = escapeHtml(String(rawText));
+      return escaped.replace(/\*\*(.+?)\*\*/g, `<span class="${accentClass}">$1</span>`);
+    }
+
+    function renderErrataSection(book, bookTheme) {
+      const items = getBookErrataList(book);
+      if (items.length === 0) {
+        return `
+          <section class="bg-white border border-stone-200/90 rounded-2xl p-8 text-center space-y-2 shadow-xs">
+            <p class="text-sm font-semibold text-stone-800">현재 등록된 정오표가 없습니다.</p>
+            <p class="text-xs text-stone-500">추후 쇄수 변경이나 수정 사항이 발생하면 이곳에 업데이트됩니다.</p>
+          </section>
+        `;
+      }
+
+      const groups = [];
+      const groupMap = new Map();
+      items.forEach((item) => {
+        const key = item.edition || '정오표';
+        if (!groupMap.has(key)) {
+          const grp = { edition: key, rows: [] };
+          groupMap.set(key, grp);
+          groups.push(grp);
+        }
+        groupMap.get(key).rows.push(item);
+      });
+
+      const highlightColor =
+        bookTheme.name === 'red'
+          ? 'text-[#7C231D] font-semibold'
+          : bookTheme.name === 'green'
+          ? 'text-emerald-800 font-semibold'
+          : bookTheme.name === 'gold'
+          ? 'text-amber-800 font-semibold'
+          : 'text-red-700 font-semibold';
+
+      return `
+        <section id="book-errata-section" class="scroll-mt-24 space-y-6">
+          <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
+                <h2 class="text-sm font-bold text-stone-900">도서 정오표</h2>
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">
+                  총 ${items.length}건
+                </span>
+              </div>
+              <button
+                type="button"
+                onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/errata')"
+                class="whitespace-nowrap shrink-0 text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
+              >
+                링크 복사
+              </button>
+            </div>
+
+            ${groups
+              .map(
+                (grp) => `
+              <div class="space-y-3">
+                <div class="flex items-center justify-center py-1">
+                  <h3 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 tracking-tight">
+                    ${escapeHtml(grp.edition)}
+                  </h3>
+                </div>
+
+                <!-- PC 표(Table) 뷰 -->
+                <div class="hidden sm:block overflow-hidden border border-stone-200/90 rounded-xl">
+                  <table class="w-full text-sm text-left border-collapse">
+                    <thead class="bg-stone-100/90 text-stone-800 border-b border-stone-200 text-xs">
+                      <tr>
+                        <th class="py-3 px-4 font-bold text-center w-20">쪽</th>
+                        <th class="py-3 px-4 font-bold text-center w-44">위치</th>
+                        <th class="py-3 px-4 font-bold text-center">수정 사항</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-stone-200/80 bg-white text-[13.5px]">
+                      ${grp.rows
+                        .map(
+                          (row) => `
+                        <tr class="hover:bg-stone-50/60 transition-colors">
+                          <td class="py-4 px-4 text-center font-semibold text-stone-900 align-middle whitespace-nowrap">
+                            ${escapeHtml(row.page.replace(/^p\./i, ''))}
+                          </td>
+                          <td class="py-4 px-4 text-center text-stone-700 align-middle">
+                            ${escapeHtml(row.location || '-')}
+                          </td>
+                          <td class="py-4 px-5 text-stone-800 leading-[1.75] space-y-1">
+                            ${
+                              row.before
+                                ? `<p class="text-stone-700 whitespace-pre-line">${escapeHtml(row.before)}</p>`
+                                : ''
+                            }
+                            ${
+                              row.after
+                                ? `<p class="text-stone-900 whitespace-pre-line"><span class="text-stone-500 font-semibold mr-1">→</span>${formatErrataHighlightHtml(row.after, highlightColor)}</p>`
+                                : ''
+                            }
+                            ${
+                              row.note
+                                ? `<p class="text-xs text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
+                                : ''
+                            }
+                          </td>
+                        </tr>
+                      `
+                        )
+                        .join('')}
+                    </tbody>
+                  </table>
+                </div>
+
+                <!-- 모바일 카드 뷰 -->
+                <div class="sm:hidden space-y-3">
+                  ${grp.rows
+                    .map(
+                      (row) => `
+                    <article class="rounded-xl border border-stone-200/90 bg-stone-50/50 p-4 space-y-2.5">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-md text-xs font-bold border ${bookTheme.pageTag}">
+                          p.${escapeHtml(row.page.replace(/^p\./i, ''))}
+                        </span>
+                        ${
+                          row.location
+                            ? `<span class="text-xs font-medium text-stone-600">${escapeHtml(row.location)}</span>`
+                            : ''
+                        }
+                      </div>
+
+                      <div class="space-y-1.5 text-[13px] leading-[1.7] pt-1 border-t border-stone-200/70">
+                        ${
+                          row.before
+                            ? `<p class="text-stone-600 whitespace-pre-line">${escapeHtml(row.before)}</p>`
+                            : ''
+                        }
+                        ${
+                          row.after
+                            ? `<p class="text-stone-900 whitespace-pre-line"><span class="text-stone-500 font-semibold mr-1">→</span>${formatErrataHighlightHtml(row.after, highlightColor)}</p>`
+                            : ''
+                        }
+                        ${
+                          row.note
+                            ? `<p class="text-xs text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
+                            : ''
+                        }
+                      </div>
+                    </article>
+                  `
+                    )
+                    .join('')}
+                </div>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+        </section>
+      `;
     }
 
     const GENERALFOX_NOTION_ENDPOINTS = [
@@ -1661,12 +1861,12 @@
     }
 
     function setDetailTab(tab) {
-      const nextTab = tab === 'wiki' ? 'wiki' : 'preview';
-      if (nextTab === 'wiki') {
+      const nextTab = tab === 'wiki' ? 'wiki' : tab === 'errata' ? 'errata' : 'preview';
+      if (nextTab !== 'preview') {
         destroyStPageFlip();
       }
       state.detailTab = nextTab;
-      if (nextTab === 'preview') {
+      if (nextTab !== 'wiki') {
         state.activeSectionId = null;
         state.activeChapterId = null;
         state.activeMaterialKey = null;
@@ -3732,7 +3932,13 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
 
       detectBookThemeFromCover(book);
       const bookTheme = resolveBookTheme(book);
+      const errataList = getBookErrataList(book);
+      const errataCount = errataList.length;
+      if (state.detailTab === 'errata' && errataCount === 0) {
+        state.detailTab = 'preview';
+      }
       const isWikiMode = state.detailTab === 'wiki';
+      const isErrataMode = state.detailTab === 'errata';
 
       const allMaterialsFlat = book.chapters.flatMap((ch) =>
         ch.sections.flatMap((sec) =>
@@ -3958,7 +4164,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   type="button"
                   onclick="setDetailTab('preview')"
                   class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                    !isWikiMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
+                    !isWikiMode && !isErrataMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
                   }"
                 >
                   책 미리 보기
@@ -3972,13 +4178,34 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                 >
                   위키 자료실 (${getTotalMaterialCount(book)})
                 </button>
+                ${
+                  errataCount > 0
+                    ? `
+                  <button
+                    type="button"
+                    onclick="setDetailTab('errata')"
+                    class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                      isErrataMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
+                    }"
+                  >
+                    정오표 (${errataCount})
+                  </button>
+                `
+                    : ''
+                }
               </div>
               <span class="text-xs text-stone-500">
-                ${isWikiMode ? '좌측 차례에서 구간별 보충 자료를 선택하세요.' : '본문 발췌를 넘겨보거나 위키 자료실로 전환할 수 있습니다.'}
+                ${
+                  isErrataMode
+                    ? '판쇄별 오탈자 및 문장 수정 내역을 확인하세요.'
+                    : isWikiMode
+                    ? '좌측 차례에서 구간별 보충 자료를 선택하세요.'
+                    : '본문 발췌를 넘겨보거나 위키 자료실로 전환할 수 있습니다.'
+                }
               </span>
             </div>
 
-            ${renderFlipbookSection(book, bookTheme)}
+            ${isErrataMode ? renderErrataSection(book, bookTheme) : renderFlipbookSection(book, bookTheme)}
 
             ${
               isWikiMode
@@ -4191,9 +4418,19 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               : []
           }))
         : [];
+      const rawErrata =
+        rawBook.errata ??
+        rawBook.Errata ??
+        rawBook.errataList ??
+        rawBook.errata_list ??
+        [];
+      const normalizedErrata = Array.isArray(rawErrata)
+        ? rawErrata.map(normalizeErrataEntry).filter(Boolean)
+        : [];
       const normalized = {
         ...rawBook,
         chapters: normalizedChapters,
+        errata: normalizedErrata,
         coverImage: extractCoverImageUrl(rawBook.coverImage),
         previewPdfUrl: extractPdfAttachmentUrl(rawPdfField)
       };
@@ -4224,18 +4461,26 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
         if (payload && Array.isArray(payload.books) && payload.books.length > 0) {
           const normalizedBooks = payload.books.map((raw) => {
             const norm = normalizeRemoteBook(raw);
-            if (!bookHasAnyMaterials(norm)) {
-              const fallbackBook = DEFAULT_ARCHIVE_DATA.find(
-                (d) => d.id === norm.id || d.title === norm.title
-              );
-              if (fallbackBook && bookHasAnyMaterials(fallbackBook)) {
-                return {
-                  ...norm,
-                  chapters: norm.chapters && norm.chapters.length > 0 ? norm.chapters : fallbackBook.chapters
-                };
-              }
-            }
-            return norm;
+            const fallbackBook = DEFAULT_ARCHIVE_DATA.find(
+              (d) => d.id === norm.id || d.title === norm.title
+            );
+            const mergedChapters =
+              !bookHasAnyMaterials(norm) && fallbackBook && bookHasAnyMaterials(fallbackBook)
+                ? norm.chapters && norm.chapters.length > 0
+                  ? norm.chapters
+                  : fallbackBook.chapters
+                : norm.chapters;
+            const mergedErrata =
+              Array.isArray(norm.errata) && norm.errata.length > 0
+                ? norm.errata
+                : fallbackBook && Array.isArray(fallbackBook.errata)
+                ? fallbackBook.errata
+                : [];
+            return {
+              ...norm,
+              chapters: mergedChapters,
+              errata: mergedErrata
+            };
           });
 
           archiveBooks = normalizedBooks;
@@ -4293,6 +4538,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       }
       if (hash === '#about') {
         state.view = 'about';
+        state.activeGeneralfoxPostId = null;
         if (!state.generalfoxLoadedOnce && !state.generalfoxLoading) {
           setTimeout(() => loadGeneralfoxNotionArchive(false), 0);
         }
@@ -4317,6 +4563,11 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             state.detailTab = 'wiki';
             return null;
           }
+          if (targetSectionId === 'errata') {
+            state.activeSectionId = null;
+            state.detailTab = 'errata';
+            return null;
+          }
           state.activeSectionId = targetSectionId || null;
           if (targetSectionId) {
             state.detailTab = 'wiki';
@@ -4324,6 +4575,13 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           return targetSectionId;
         }
       }
+
+      // 루트('', '#', '#catalog') 또는 기타 경로로 복귀 시 메인 카탈로그 뷰로 전환
+      state.view = 'catalog';
+      state.activeSectionId = null;
+      state.activeChapterId = null;
+      state.activeMaterialKey = null;
+      state.activeGeneralfoxPostId = null;
       return null;
     }
 
@@ -4411,6 +4669,8 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
     window.addEventListener('scroll', syncHeaderScrollStyle, { passive: true });
 
     window.addEventListener('hashchange', () => {
+      if (__IS_POPSTATE_NAV) return;
+      destroyStPageFlip();
       const targetSectionId = applyRouteFromHash();
       renderApp();
       if (state.view === 'detail' && targetSectionId) {
@@ -4422,6 +4682,10 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             scrollToSection(targetSectionId, false);
           }
         }, 100);
+      } else if (state.view === 'about' && !state.activeGeneralfoxPostId && isGeneralfoxSectionRoute()) {
+        scrollToGeneralfoxSection(false);
+      } else if (state.view === 'catalog') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
       }
     });
 
