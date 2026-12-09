@@ -1301,6 +1301,9 @@
             state.generalfoxError = '';
             if (state.view === 'about') {
               renderApp();
+              if (!state.activeGeneralfoxPostId && isGeneralfoxSectionRoute()) {
+                requestAnimationFrame(() => scrollToGeneralfoxSection(false));
+              }
             }
             return;
           } else {
@@ -1318,6 +1321,9 @@
         : '노션 아카이브 데이터를 불러오지 못했습니다. 노션 API 엔드포인트 연결 상태를 확인해 주세요.';
       if (state.view === 'about') {
         renderApp();
+        if (!state.activeGeneralfoxPostId && isGeneralfoxSectionRoute()) {
+          requestAnimationFrame(() => scrollToGeneralfoxSection(false));
+        }
       }
     }
 
@@ -4258,10 +4264,17 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
     }
 
     function scrollToGeneralfoxSection(smooth = true) {
-      const el = document.getElementById('archive-by-generalfox-section');
-      if (el) {
-        el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
-      }
+      const attemptScroll = (triesLeft = 6) => {
+        const el = document.getElementById('archive-by-generalfox-section');
+        if (el) {
+          el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+          return;
+        }
+        if (triesLeft > 0) {
+          setTimeout(() => attemptScroll(triesLeft - 1), 60);
+        }
+      };
+      requestAnimationFrame(() => attemptScroll(6));
     }
 
     function applyRouteFromHash() {
@@ -4284,6 +4297,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       }
       if (hash === '#about') {
         state.view = 'about';
+        state.activeGeneralfoxPostId = null;
         if (!state.generalfoxLoadedOnce && !state.generalfoxLoading) {
           setTimeout(() => loadGeneralfoxNotionArchive(false), 0);
         }
@@ -4315,6 +4329,13 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           return targetSectionId;
         }
       }
+
+      // 루트('', '#', '#catalog') 또는 기타 경로로 복귀 시 메인 카탈로그 뷰로 전환
+      state.view = 'catalog';
+      state.activeSectionId = null;
+      state.activeChapterId = null;
+      state.activeMaterialKey = null;
+      state.activeGeneralfoxPostId = null;
       return null;
     }
 
@@ -4402,6 +4423,8 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
     window.addEventListener('scroll', syncHeaderScrollStyle, { passive: true });
 
     window.addEventListener('hashchange', () => {
+      if (__IS_POPSTATE_NAV) return;
+      destroyStPageFlip();
       const targetSectionId = applyRouteFromHash();
       renderApp();
       if (state.view === 'detail' && targetSectionId) {
@@ -4413,6 +4436,10 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             scrollToSection(targetSectionId, false);
           }
         }, 100);
+      } else if (state.view === 'about' && !state.activeGeneralfoxPostId && isGeneralfoxSectionRoute()) {
+        scrollToGeneralfoxSection(false);
+      } else if (state.view === 'catalog') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
       }
     });
 
