@@ -1301,9 +1301,6 @@
             state.generalfoxError = '';
             if (state.view === 'about') {
               renderApp();
-              if (!state.activeGeneralfoxPostId && isGeneralfoxSectionRoute()) {
-                requestAnimationFrame(() => scrollToGeneralfoxSection(false));
-              }
             }
             return;
           } else {
@@ -1321,9 +1318,6 @@
         : '노션 아카이브 데이터를 불러오지 못했습니다. 노션 API 엔드포인트 연결 상태를 확인해 주세요.';
       if (state.view === 'about') {
         renderApp();
-        if (!state.activeGeneralfoxPostId && isGeneralfoxSectionRoute()) {
-          requestAnimationFrame(() => scrollToGeneralfoxSection(false));
-        }
       }
     }
 
@@ -1567,12 +1561,21 @@
     function safeUpdateHash(newHash) {
       try {
         if (__IS_POPSTATE_NAV) return;
+        if (!newHash || newHash === '/' || newHash === '#') {
+          const cleanUrl = `${window.location.pathname}${window.location.search}`;
+          if (window.location.hash) {
+            window.history.pushState({ lmdxHash: '' }, '', cleanUrl);
+          }
+          return;
+        }
         if (window.location.hash !== newHash) {
           window.history.pushState({ lmdxHash: newHash }, '', newHash);
         }
       } catch (_e) {
         try {
-          if (window.location.hash !== newHash) {
+          if (!newHash || newHash === '/' || newHash === '#') {
+            window.location.hash = '';
+          } else if (window.location.hash !== newHash) {
             window.location.hash = newHash;
           }
         } catch (_e2) {}
@@ -1615,7 +1618,7 @@
       state.activeSectionId = null;
       state.activeChapterId = null;
       state.activeMaterialKey = null;
-      safeUpdateHash('#catalog');
+      safeUpdateHash('/');
       renderApp();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -4068,7 +4071,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             <div class="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
               <div class="flex items-center gap-6 sm:gap-8">
                 <a
-                  href="#catalog"
+                  href="./"
                   onclick="event.preventDefault(); navigateToCatalog();"
                   aria-label="Horizon Press 메인 페이지로 이동"
                   class="flex items-center text-left cursor-pointer group shrink-0"
@@ -4264,17 +4267,10 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
     }
 
     function scrollToGeneralfoxSection(smooth = true) {
-      const attemptScroll = (triesLeft = 6) => {
-        const el = document.getElementById('archive-by-generalfox-section');
-        if (el) {
-          el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
-          return;
-        }
-        if (triesLeft > 0) {
-          setTimeout(() => attemptScroll(triesLeft - 1), 60);
-        }
-      };
-      requestAnimationFrame(() => attemptScroll(6));
+      const el = document.getElementById('archive-by-generalfox-section');
+      if (el) {
+        el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+      }
     }
 
     function applyRouteFromHash() {
@@ -4297,7 +4293,6 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       }
       if (hash === '#about') {
         state.view = 'about';
-        state.activeGeneralfoxPostId = null;
         if (!state.generalfoxLoadedOnce && !state.generalfoxLoading) {
           setTimeout(() => loadGeneralfoxNotionArchive(false), 0);
         }
@@ -4329,13 +4324,6 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           return targetSectionId;
         }
       }
-
-      // 루트('', '#', '#catalog') 또는 기타 경로로 복귀 시 메인 카탈로그 뷰로 전환
-      state.view = 'catalog';
-      state.activeSectionId = null;
-      state.activeChapterId = null;
-      state.activeMaterialKey = null;
-      state.activeGeneralfoxPostId = null;
       return null;
     }
 
@@ -4423,8 +4411,6 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
     window.addEventListener('scroll', syncHeaderScrollStyle, { passive: true });
 
     window.addEventListener('hashchange', () => {
-      if (__IS_POPSTATE_NAV) return;
-      destroyStPageFlip();
       const targetSectionId = applyRouteFromHash();
       renderApp();
       if (state.view === 'detail' && targetSectionId) {
@@ -4436,10 +4422,6 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             scrollToSection(targetSectionId, false);
           }
         }, 100);
-      } else if (state.view === 'about' && !state.activeGeneralfoxPostId && isGeneralfoxSectionRoute()) {
-        scrollToGeneralfoxSection(false);
-      } else if (state.view === 'catalog') {
-        window.scrollTo({ top: 0, behavior: 'auto' });
       }
     });
 
