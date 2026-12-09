@@ -2144,8 +2144,13 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             <div class="pl-[14px] flex flex-wrap items-center gap-2">
               ${externalLinks
                 .map((linkItem) => {
-                  const internalBookMatch = String(linkItem.url || '').match(
-                    /(?:^|\/\/(?:horizonpress\.kr|horizon-archive-2pn\.pages\.dev))\/?#book\/([^/]+)(?:\/(.+))?$/i
+                  const rawUrlStr = String(linkItem.url || '').trim();
+                  const normalizedUrlStr = rawUrlStr.replace(
+                    /^https?:\/\/horizon-archive-2pn\.pages\.dev\/?(?=#book\/)/i,
+                    'https://horizonpress.kr/'
+                  );
+                  const internalBookMatch = normalizedUrlStr.match(
+                    /(?:^|\/\/horizonpress\.kr)\/?#book\/([^/]+)(?:\/(.+))?$/i
                   );
 
                   if (internalBookMatch) {
@@ -2154,6 +2159,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                       ? decodeURIComponent(internalBookMatch[2])
                       : null;
                     const targetBook = archiveBooks.find((b) => b.id === targetBookId);
+                    if (targetBook) detectBookThemeFromCover(targetBook);
                     const targetTheme = targetBook ? resolveBookTheme(targetBook) : bookTheme;
                     const onclickCall = targetSectionId
                       ? `navigateToBook('${escapeHtml(targetBookId)}', '${escapeHtml(targetSectionId)}')`
@@ -2163,10 +2169,11 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                       <button
                         type="button"
                         onclick="${onclickCall}"
-                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold border border-transparent ${targetTheme.softTintBtn} transition-colors cursor-pointer"
+                        class="group/refbtn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium ${targetTheme.hoverTintBtn} transition-all cursor-pointer"
                       >
-                        <span class="w-1.5 h-1.5 rounded-full ${targetTheme.dotColor}"></span>
-                        <span>연관 도서 · ${escapeHtml(linkItem.label)} →</span>
+                        <span class="w-1.5 h-1.5 rounded-full ${targetTheme.dotColor} opacity-50 group-hover/refbtn:opacity-100 transition-opacity"></span>
+                        <span>${escapeHtml(linkItem.label)}</span>
+                        <span class="transition-transform group-hover/refbtn:translate-x-0.5">→</span>
                       </button>
                     `;
                   }
