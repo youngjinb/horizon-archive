@@ -1595,6 +1595,8 @@
       generalfoxLoadedOnce: false,
       generalfoxKindFilter: '전체',
       generalfoxSearch: '',
+      generalfoxExpanded: false,
+      generalfoxPreviewIds: null,
       activeGeneralfoxPostId: null,
       generalfoxDetailLoading: false,
       generalfoxDetailError: '',
@@ -3128,7 +3130,20 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           ${(() => {
             const isExpanded = Boolean(state.generalfoxExpanded);
             const previewCount = 6;
-            const visibleItems = isExpanded ? filteredItems : allItems.slice(0, previewCount);
+            let visibleItems = filteredItems;
+            if (!isExpanded) {
+              if (!Array.isArray(state.generalfoxPreviewIds) || state.generalfoxPreviewIds.length === 0) {
+                const pool = allItems.slice();
+                for (let i = pool.length - 1; i > 0; i--) {
+                  const j = Math.floor(Math.random() * (i + 1));
+                  [pool[i], pool[j]] = [pool[j], pool[i]];
+                }
+                state.generalfoxPreviewIds = pool.slice(0, previewCount).map((it) => it.id);
+              }
+              const idSet = new Set(state.generalfoxPreviewIds);
+              const picked = allItems.filter((it) => idSet.has(it.id));
+              visibleItems = picked.length > 0 ? picked : allItems.slice(0, previewCount);
+            }
             return `
           <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200/90 pb-4">
             <div>
@@ -3166,7 +3181,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   onclick="toggleGeneralfoxExpanded(false)"
                   class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 bg-white text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer"
                 >
-                  최근 글만 보기 ↑
+                  요약만 보기 ↑
                 </button>
               `
                   : `
@@ -4391,7 +4406,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
         <div class="min-h-screen flex flex-col bg-[#F2EFE9] text-stone-900">
           <header id="site-header" class="sticky top-0 z-40 bg-[#F2EFE9] border-b border-transparent transition-colors duration-200">
             <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
-              <div class="flex items-center gap-4 sm:gap-12 min-w-0">
+              <div class="flex items-center gap-7 sm:gap-12 min-w-0">
                 <a
                   href="./"
                   onclick="event.preventDefault(); navigateToCatalog();"
