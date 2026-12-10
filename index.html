@@ -149,6 +149,16 @@
     .wiki-ticker-item {
       animation: tickerFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     }
+
+    @keyframes linkCopiedPop {
+      0% { transform: scale(0.82); }
+      55% { transform: scale(1.16); }
+      100% { transform: scale(1); }
+    }
+
+    .link-copy-pop {
+      animation: linkCopiedPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
   </style>
 </head>
 <body>
@@ -1127,9 +1137,50 @@
       return book.errata.map(normalizeErrataEntry).filter(Boolean);
     }
 
-    function formatErrataHighlightHtml(rawText, accentClass = 'text-[#7C231D] font-semibold') {
+    function getErrataAccentClass(bookTheme) {
+      if (!bookTheme || !bookTheme.name) return 'text-zinc-950 font-semibold underline decoration-zinc-900/35 underline-offset-4';
+      if (bookTheme.name === 'red') return 'text-[#7C231D] font-semibold';
+      if (bookTheme.name === 'green') return 'text-emerald-800 font-semibold';
+      if (bookTheme.name === 'gold') return 'text-amber-800 font-semibold';
+      return 'text-zinc-950 font-semibold';
+    }
+
+    function computeDiffMarkedAfter(beforeStr, afterStr) {
+      const b = String(beforeStr || '').trim();
+      const a = String(afterStr || '').trim();
+      if (!b || !a || b === a) return a;
+
+      // Common prefix length
+      let p = 0;
+      while (p < b.length && p < a.length && b[p] === a[p]) {
+        p++;
+      }
+
+      // Common suffix length (without overlapping prefix)
+      let s = 0;
+      while (
+        s < (b.length - p) &&
+        s < (a.length - p) &&
+        b[b.length - 1 - s] === a[a.length - 1 - s]
+      ) {
+        s++;
+      }
+
+      const prefix = a.slice(0, p);
+      const changed = a.slice(p, a.length - s);
+      const suffix = a.slice(a.length - s);
+
+      if (!changed.trim()) return a;
+      return `${prefix}**${changed}**${suffix}`;
+    }
+
+    function formatErrataHighlightHtml(rawText, accentClass = 'text-zinc-950 font-semibold', beforeText = '') {
       if (!rawText) return '';
-      const escaped = escapeHtml(String(rawText));
+      let sourceText = String(rawText);
+      if (!sourceText.includes('**') && beforeText) {
+        sourceText = computeDiffMarkedAfter(beforeText, sourceText);
+      }
+      const escaped = escapeHtml(sourceText);
       return escaped.replace(/\*\*(.+?)\*\*/g, `<span class="${accentClass}">$1</span>`);
     }
 
@@ -1156,33 +1207,20 @@
         groupMap.get(key).rows.push(item);
       });
 
-      const highlightColor =
-        bookTheme.name === 'red'
-          ? 'text-[#7C231D] font-semibold'
-          : bookTheme.name === 'green'
-          ? 'text-emerald-800 font-semibold'
-          : bookTheme.name === 'gold'
-          ? 'text-amber-800 font-semibold'
-          : 'text-red-700 font-semibold';
+      const highlightColor = getErrataAccentClass(bookTheme);
 
       return `
         <section id="book-errata-section" class="scroll-mt-24 space-y-6">
           <div class="bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
-              <div class="flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${bookTheme.dotColor} mr-0.5"></span>
                 <h2 class="text-sm font-bold text-stone-900">도서 정오표</h2>
-                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">
+                ${renderLinkCopyIconBtn(`#drop/${encodeURIComponent(book.id)}/errata`, '정오표 링크 복사')}
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag} ml-1">
                   총 ${items.length}건
                 </span>
               </div>
-              <button
-                type="button"
-                onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/errata')"
-                class="whitespace-nowrap shrink-0 text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-              >
-                링크 복사
-              </button>
             </div>
 
             ${groups
@@ -1190,7 +1228,7 @@
                 (grp) => `
               <div class="space-y-3">
                 <div class="flex items-center justify-center py-1">
-                  <h3 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 tracking-tight">
+                  <h3 class="font-serif-kr text-sm sm:text-base font-bold text-stone-900 tracking-tight">
                     ${escapeHtml(grp.edition)}
                   </h3>
                 </div>
@@ -1216,15 +1254,15 @@
                           <td class="py-4 px-4 text-center text-stone-700 align-middle">
                             ${escapeHtml(row.location || '-')}
                           </td>
-                          <td class="py-4 px-5 text-stone-800 leading-[1.75] space-y-1">
+                          <td class="py-4 px-5 text-stone-800 leading-[1.8] space-y-1">
                             ${
                               row.before
-                                ? `<p class="text-stone-700 whitespace-pre-line">${escapeHtml(row.before)}</p>`
+                                ? `<p class="font-serif-kr text-stone-700 whitespace-pre-line">${escapeHtml(row.before)}</p>`
                                 : ''
                             }
                             ${
                               row.after
-                                ? `<p class="text-stone-900 whitespace-pre-line"><span class="text-stone-500 font-semibold mr-1">→</span>${formatErrataHighlightHtml(row.after, highlightColor)}</p>`
+                                ? `<p class="font-serif-kr text-stone-900 whitespace-pre-line"><span class="font-sans text-stone-500 font-semibold mr-1">→</span>${formatErrataHighlightHtml(row.after, highlightColor, row.before)}</p>`
                                 : ''
                             }
                             ${
@@ -1258,15 +1296,15 @@
                         }
                       </div>
 
-                      <div class="space-y-1.5 text-[13px] leading-[1.7] pt-1 border-t border-stone-200/70">
+                      <div class="space-y-1.5 text-[13px] leading-[1.75] pt-1 border-t border-stone-200/70">
                         ${
                           row.before
-                            ? `<p class="text-stone-600 whitespace-pre-line">${escapeHtml(row.before)}</p>`
+                            ? `<p class="font-serif-kr text-stone-600 whitespace-pre-line">${escapeHtml(row.before)}</p>`
                             : ''
                         }
                         ${
                           row.after
-                            ? `<p class="text-stone-900 whitespace-pre-line"><span class="text-stone-500 font-semibold mr-1">→</span>${formatErrataHighlightHtml(row.after, highlightColor)}</p>`
+                            ? `<p class="font-serif-kr text-stone-900 whitespace-pre-line"><span class="font-sans text-stone-500 font-semibold mr-1">→</span>${formatErrataHighlightHtml(row.after, highlightColor, row.before)}</p>`
                             : ''
                         }
                         ${
@@ -1842,8 +1880,8 @@
       state.activeMaterialKey = null;
 
       const hashTarget = sectionId
-        ? `#book/${encodeURIComponent(book.id)}/${encodeURIComponent(sectionId)}`
-        : `#book/${encodeURIComponent(book.id)}`;
+        ? `#drop/${encodeURIComponent(book.id)}/${encodeURIComponent(sectionId)}`
+        : `#drop/${encodeURIComponent(book.id)}`;
       safeUpdateHash(hashTarget);
 
       renderApp();
@@ -1872,7 +1910,7 @@
         state.activeMaterialKey = null;
       }
       if (state.selectedBookId) {
-        safeUpdateHash(`#book/${encodeURIComponent(state.selectedBookId)}/${nextTab}`);
+        safeUpdateHash(`#drop/${encodeURIComponent(state.selectedBookId)}/${nextTab}`);
       }
       renderApp();
     }
@@ -2183,7 +2221,7 @@
     }
 
 function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
-      const directUrl = `#book/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
+      const directUrl = `#drop/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
       const externalLinks = parseExternalLinks(
         mat.externalLinks ?? mat.external_links ?? mat.links ?? mat.externalUrl ?? mat.external_url ?? ''
       );
@@ -2197,26 +2235,20 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           onmouseleave="highlightLeftMaterialOnHover('${escapeHtml(sectionId)}-${matIdx}', false)"
           class="group/matcard bg-white border border-stone-200/90 rounded-xl p-5 shadow-xs hover:border-stone-900/45 hover:shadow-md hover:-translate-y-0.5 transition-all duration-150"
         >
-          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <div class="flex items-center pl-[14px]">
-              ${
-                mat.page
-                  ? `<span class="py-0.5 rounded-md text-xs font-semibold ${bookTheme.pageTag}">${escapeHtml(mat.page)}</span>`
-                  : ''
-              }
+          ${
+            mat.page
+              ? `
+            <div class="flex items-center pl-[14px] mb-2">
+              <span class="py-0.5 rounded-md text-xs font-semibold ${bookTheme.pageTag}">${escapeHtml(mat.page)}</span>
             </div>
-            <button
-              type="button"
-              onclick="copyDirectLink('${directUrl}')"
-              class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-            >
-              구간 링크 복사
-            </button>
-          </div>
+          `
+              : ''
+          }
 
-          <h4 class="text-base font-bold text-stone-900 mb-1.5 flex items-center gap-2">
-            <span data-card-title-dot class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover/matcard:opacity-100 transition-opacity"></span>
+          <h4 class="text-base font-bold text-stone-900 mb-1.5 flex items-center gap-1.5">
+            <span data-card-title-dot class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.dotColor} opacity-0 group-hover/matcard:opacity-100 transition-opacity mr-0.5"></span>
             <span>${escapeHtml(mat.title)}</span>
+            ${renderLinkCopyIconBtn(directUrl, '구간 링크 복사')}
           </h4>
           ${
             mat.description
@@ -2355,11 +2387,11 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                 .map((linkItem) => {
                   const rawUrlStr = String(linkItem.url || '').trim();
                   const normalizedUrlStr = rawUrlStr.replace(
-                    /^https?:\/\/horizon-archive-2pn\.pages\.dev\/?(?=#book\/)/i,
+                    /^https?:\/\/horizon-archive-2pn\.pages\.dev\/?(?=#(?:drop|book)\/)/i,
                     'https://horizonpress.kr/'
                   );
                   const internalBookMatch = normalizedUrlStr.match(
-                    /(?:^|\/\/horizonpress\.kr)\/?#book\/([^/]+)(?:\/(.+))?$/i
+                    /(?:^|\/\/horizonpress\.kr)\/?#(?:drop|book)\/([^/]+)(?:\/(.+))?$/i
                   );
 
                   if (internalBookMatch) {
@@ -2502,9 +2534,58 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       document.body.appendChild(modal);
     }
 
-    function copyDirectLink(hashTarget) {
+    function renderLinkCopyIconBtn(hashTarget, titleText = '링크 복사', extraClass = '') {
+      return `
+        <button
+          type="button"
+          data-link-copy-btn="true"
+          onclick="event.stopPropagation(); copyDirectLink('${escapeHtml(hashTarget)}', this)"
+          title="${escapeHtml(titleText)}"
+          aria-label="${escapeHtml(titleText)}"
+          class="inline-flex items-center justify-center w-6 h-6 rounded-md text-stone-400 hover:text-stone-900 hover:bg-stone-100/90 transition-colors cursor-pointer shrink-0 align-middle ${escapeHtml(extraClass)}"
+        >
+          <svg data-copy-icon="chain" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg>
+          <svg data-copy-icon="check" class="hidden w-3.5 h-3.5 text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+        </button>
+      `;
+    }
+
+    function animateCopyIconBtn(btnEl) {
+      if (!btnEl) return;
+      const chainSvg = btnEl.querySelector('[data-copy-icon="chain"]');
+      const checkSvg = btnEl.querySelector('[data-copy-icon="check"]');
+
+      if (btnEl._copyResetTimer) {
+        clearTimeout(btnEl._copyResetTimer);
+      }
+
+      if (chainSvg) chainSvg.classList.add('hidden');
+      if (checkSvg) checkSvg.classList.remove('hidden');
+      btnEl.classList.add('text-emerald-700', 'bg-emerald-50/90');
+      btnEl.classList.remove('link-copy-pop');
+      void btnEl.offsetWidth;
+      btnEl.classList.add('link-copy-pop');
+
+      btnEl._copyResetTimer = setTimeout(() => {
+        if (chainSvg) chainSvg.classList.remove('hidden');
+        if (checkSvg) checkSvg.classList.add('hidden');
+        btnEl.classList.remove('text-emerald-700', 'bg-emerald-50/90', 'link-copy-pop');
+      }, 1500);
+    }
+
+    function copyDirectLink(hashTarget, btnEl = null) {
       const fullUrl = `${window.location.origin}${window.location.pathname}${hashTarget}`;
       let copied = false;
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(fullUrl).catch(() => {});
+        }
+      } catch (_ce) {}
       try {
         const tempInput = document.createElement('textarea');
         tempInput.value = fullUrl;
@@ -2515,6 +2596,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       } catch (_e) {
         copied = false;
       }
+      animateCopyIconBtn(btnEl);
       showToast(copied ? '바로가기 링크가 복사되었습니다.' : `링크: ${fullUrl}`);
     }
 
@@ -3002,9 +3084,12 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                           <span class="px-2 py-0.5 rounded bg-stone-900 text-white font-semibold">${escapeHtml(baseItem.kind)}</span>
                           ${baseItem.date ? `<span>${escapeHtml(baseItem.date)}</span>` : ''}
                         </div>
-                        <h2 class="font-serif-kr text-xl sm:text-2xl font-bold text-stone-900 leading-snug">
-                          ${escapeHtml(baseItem.title)}
-                        </h2>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <h2 class="font-serif-kr text-xl sm:text-2xl font-bold text-stone-900 leading-snug">
+                            ${escapeHtml(baseItem.title)}
+                          </h2>
+                          ${renderLinkCopyIconBtn(postHash, '글 링크 복사')}
+                        </div>
                         ${
                           baseItem.summary
                             ? `<p class="text-sm text-stone-600 leading-relaxed pt-1">${escapeHtml(baseItem.summary)}</p>`
@@ -3598,13 +3683,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                   <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
                 </div>
-                <button
-                  type="button"
-                  onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
-                  class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-                >
-                  링크 복사
-                </button>
+                ${renderLinkCopyIconBtn('#drop/${encodeURIComponent(book.id)}/preview', '미리 보기 링크 복사')}
               </div>
               <div class="heyzine-book-shell min-h-[380px] rounded-xl border border-stone-200/90 flex flex-col items-center justify-center p-8 text-center space-y-2">
                 <span class="w-2.5 h-2.5 rounded-full ${bookTheme.dotColor} animate-pulse"></span>
@@ -3623,13 +3702,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
                   <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
                 </div>
-                <button
-                  type="button"
-                  onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
-                  class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-                >
-                  링크 복사
-                </button>
+                ${renderLinkCopyIconBtn('#drop/${encodeURIComponent(book.id)}/preview', '미리 보기 링크 복사')}
               </div>
               <div class="w-full h-[560px] rounded-xl overflow-hidden border border-stone-200 bg-stone-100">
                 <iframe
@@ -3658,13 +3731,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   ${currentPageNum} / ${pdfPages.length}쪽
                 </span>
               </div>
-              <button
-                type="button"
-                onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
-                class="whitespace-nowrap shrink-0 text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-              >
-                링크 복사
-              </button>
+              ${renderLinkCopyIconBtn('#drop/${encodeURIComponent(book.id)}/preview', '미리 보기 링크 복사')}
             </div>
 
             <div id="heyzine-book-shell" class="heyzine-book-shell flipbook-stage rounded-xl border border-stone-200/90 py-4 sm:py-6 px-2 sm:px-6 overflow-hidden">
@@ -3793,19 +3860,13 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       return `
         <section id="book-preview-section" class="scroll-mt-24 bg-white border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs transition-all duration-300 space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
-            <div class="flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full ${bookTheme.dotColor}"></span>
-              <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
-              <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">펼침면 ${safeSpreadIdx + 1} / ${totalSpreads}</span>
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${bookTheme.dotColor} mr-0.5"></span>
+                <h2 class="text-sm font-bold text-stone-900">도서 미리 보기</h2>
+                ${renderLinkCopyIconBtn('#drop/${encodeURIComponent(book.id)}/preview', '미리 보기 링크 복사')}
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag}">펼침면 ${safeSpreadIdx + 1} / ${totalSpreads}</span>
+              </div>
             </div>
-            <button
-              type="button"
-              onclick="copyDirectLink('#book/${encodeURIComponent(book.id)}/preview')"
-              class="whitespace-nowrap shrink-0 text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer"
-            >
-              링크 복사
-            </button>
-          </div>
 
           <div class="flipbook-stage">
             <div class="flipbook-spread grid grid-cols-1 md:grid-cols-2 rounded-2xl border border-stone-200/90 bg-[#F2EFE9] overflow-hidden shadow-inner min-h-[340px]">
@@ -3926,6 +3987,57 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       `;
     }
 
+    function renderDetailTabBarHtml(book, bookTheme, isWikiMode, isErrataMode, errataCount, extraWrapperClass = '') {
+      return `
+        <div class="${escapeHtml(extraWrapperClass)} flex flex-wrap items-center justify-between gap-3 bg-white border border-stone-200/90 rounded-2xl px-4 py-3 shadow-xs">
+          <div class="inline-flex items-center p-1 rounded-xl bg-stone-100 border border-stone-200/80 shrink-0">
+            <button
+              type="button"
+              onclick="setDetailTab('preview')"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                !isWikiMode && !isErrataMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
+              }"
+            >
+              책 미리 보기
+            </button>
+            <button
+              type="button"
+              onclick="setDetailTab('wiki')"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                isWikiMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
+              }"
+            >
+              위키 자료실 (${getTotalMaterialCount(book)})
+            </button>
+            ${
+              errataCount > 0
+                ? `
+              <button
+                type="button"
+                onclick="setDetailTab('errata')"
+                class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                  isErrataMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
+                }"
+              >
+                정오표 (${errataCount})
+              </button>
+            `
+                : ''
+            }
+          </div>
+          <span class="text-xs text-stone-500">
+            ${
+              isErrataMode
+                ? '판쇄별 오탈자 및 문장 수정 내역을 확인하세요.'
+                : isWikiMode
+                ? '좌측 차례에서 구간별 보충 자료를 선택하세요.'
+                : '본문 발췌를 넘겨보거나 위키 자료실로 전환할 수 있습니다.'
+            }
+          </span>
+        </div>
+      `;
+    }
+
     function renderDetailView() {
       const book = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
       if (!book) return renderCatalogView();
@@ -4022,6 +4134,8 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                 </div>
               </div>
             </div>
+
+            ${renderDetailTabBarHtml(book, bookTheme, isWikiMode, isErrataMode, errataCount, 'lg:hidden')}
 
             ${
               !isWikiMode
@@ -4158,52 +4272,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           </aside>
 
           <main class="min-w-0 space-y-6">
-            <div class="flex flex-wrap items-center justify-between gap-3 bg-white border border-stone-200/90 rounded-2xl px-4 py-3 shadow-xs">
-              <div class="inline-flex items-center p-1 rounded-xl bg-stone-100 border border-stone-200/80 shrink-0">
-                <button
-                  type="button"
-                  onclick="setDetailTab('preview')"
-                  class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                    !isWikiMode && !isErrataMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
-                  }"
-                >
-                  책 미리 보기
-                </button>
-                <button
-                  type="button"
-                  onclick="setDetailTab('wiki')"
-                  class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                    isWikiMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
-                  }"
-                >
-                  위키 자료실 (${getTotalMaterialCount(book)})
-                </button>
-                ${
-                  errataCount > 0
-                    ? `
-                  <button
-                    type="button"
-                    onclick="setDetailTab('errata')"
-                    class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                      isErrataMode ? bookTheme.toggleActive : 'text-stone-600 hover:text-stone-900'
-                    }"
-                  >
-                    정오표 (${errataCount})
-                  </button>
-                `
-                    : ''
-                }
-              </div>
-              <span class="text-xs text-stone-500">
-                ${
-                  isErrataMode
-                    ? '판쇄별 오탈자 및 문장 수정 내역을 확인하세요.'
-                    : isWikiMode
-                    ? '좌측 차례에서 구간별 보충 자료를 선택하세요.'
-                    : '본문 발췌를 넘겨보거나 위키 자료실로 전환할 수 있습니다.'
-                }
-              </span>
-            </div>
+            ${renderDetailTabBarHtml(book, bookTheme, isWikiMode, isErrataMode, errataCount, 'hidden lg:flex')}
 
             ${isErrataMode ? renderErrataSection(book, bookTheme) : renderFlipbookSection(book, bookTheme)}
 
@@ -4249,19 +4318,11 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
 
                     return `
                       <section id="chap-${chIdx}" class="scroll-mt-24 space-y-4">
-                        <div onclick="selectChapterFromRight(${chIdx}, false)" class="border-b border-stone-300/80 pb-2 flex items-center justify-between gap-2 cursor-pointer">
+                        <div onclick="selectChapterFromRight(${chIdx}, false)" class="border-b border-stone-300/80 pb-2 flex items-center gap-1.5 cursor-pointer">
                           <h2 class="text-base sm:text-lg font-bold text-stone-900">${escapeHtml(ch.chapterTitle)}</h2>
                           ${
                             String(ch.chapterTitle || '').trim() === '본문 차례'
-                              ? `
-                            <button
-                              type="button"
-                              onclick="event.stopPropagation(); copyDirectLink('#book/${encodeURIComponent(book.id)}/wiki')"
-                              class="text-xs text-stone-500 hover:text-stone-900 underline underline-offset-4 cursor-pointer shrink-0"
-                            >
-                              링크 복사
-                            </button>
-                          `
+                              ? renderLinkCopyIconBtn(`#drop/${encodeURIComponent(book.id)}/wiki`, '위키 자료실 링크 복사')
                               : ''
                           }
                         </div>
@@ -4544,7 +4605,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
         }
         return null;
       }
-      const bookMatch = hash.match(/#book\/([^/]+)(?:\/(.+))?/);
+      const bookMatch = hash.match(/#(?:drop|book)\/([^/]+)(?:\/(.+))?/);
 
       if (bookMatch) {
         const targetBookId = decodeURIComponent(bookMatch[1]);
