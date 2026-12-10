@@ -4,6 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Horizon Press</title>
+  <meta name="description" content="출판사 호라이즌프레스" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Horizon Press" />
+  <meta property="og:title" content="Horizon Press" />
+  <meta property="og:description" content="출판사 호라이즌프레스" />
+  <meta property="og:image" content="https://horizonpress.kr/symbol.png" />
+  <meta property="og:url" content="https://horizonpress.kr/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Horizon Press" />
+  <meta name="twitter:description" content="출판사 호라이즌프레스" />
+  <meta name="twitter:image" content="https://horizonpress.kr/symbol.png" />
   <link rel="icon" type="image/png" href="symbol.png" />
   <link rel="shortcut icon" type="image/png" href="symbol.png" />
   <link rel="apple-touch-icon" href="symbol.png" />
@@ -1195,16 +1206,32 @@
         `;
       }
 
+      const parsePageNum = (pageStr) => {
+        const m = String(pageStr || '').match(/\d+/);
+        if (!m) return Number.POSITIVE_INFINITY;
+        const n = Number(m[0]);
+        return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
+      };
+
       const groups = [];
       const groupMap = new Map();
-      items.forEach((item) => {
+      items.forEach((item, idx) => {
         const key = item.edition || '정오표';
         if (!groupMap.has(key)) {
           const grp = { edition: key, rows: [] };
           groupMap.set(key, grp);
           groups.push(grp);
         }
-        groupMap.get(key).rows.push(item);
+        groupMap.get(key).rows.push({ ...item, _origIdx: idx });
+      });
+
+      groups.forEach((grp) => {
+        grp.rows.sort((a, b) => {
+          const pa = parsePageNum(a.page);
+          const pb = parsePageNum(b.page);
+          if (pa !== pb) return pa - pb;
+          return (a._origIdx ?? 0) - (b._origIdx ?? 0);
+        });
       });
 
       const highlightColor = getErrataAccentClass(bookTheme);
@@ -3017,10 +3044,57 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               </div>
             </div>
 
+            <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-4 sm:p-5 space-y-3">
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">NOTICE</span>
+                <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">소식 및 공지</h2>
+              </div>
+              ${
+                Array.isArray(state.notices) && state.notices.length > 0
+                  ? `
+                <div class="divide-y divide-stone-100 border-t border-stone-100">
+                  ${state.notices
+                    .map(
+                      (nItem) => `
+                    <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div class="min-w-0 space-y-0.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                          ${
+                            nItem.title
+                              ? `<span class="font-semibold text-xs sm:text-sm text-stone-900">${escapeHtml(nItem.title)}</span>`
+                              : ''
+                          }
+                          ${
+                            nItem.date
+                              ? `<span class="text-[11px] text-stone-400 tabular-nums">${escapeHtml(nItem.date)}</span>`
+                              : ''
+                          }
+                        </div>
+                        ${
+                          nItem.summary
+                            ? `<p class="text-xs text-stone-600 leading-relaxed">${escapeHtml(nItem.summary)}</p>`
+                            : ''
+                        }
+                      </div>
+                      ${renderNoticeLinkControl(nItem)}
+                    </div>
+                  `
+                    )
+                    .join('')}
+                </div>
+              `
+                  : `
+                <p class="text-xs sm:text-[13px] text-stone-600 leading-relaxed">
+                  도서 출간 일정, 재입고 및 정오표·자료실 업데이트 소식을 전하는 공간입니다.
+                </p>
+              `
+              }
+            </div>
+
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
               <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-4 sm:p-5 space-y-2.5">
                 <div>
-                  <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">FOUNDERS</span>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">PEOPLE</span>
                   <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">함께하는 이들</h2>
                 </div>
 
@@ -3113,53 +3187,6 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   </a>
                 </div>
               </div>
-            </div>
-
-            <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-4 sm:p-5 space-y-3">
-              <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">NOTES</span>
-                <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">출판사 소식 및 공지</h2>
-              </div>
-              ${
-                Array.isArray(state.notices) && state.notices.length > 0
-                  ? `
-                <div class="divide-y divide-stone-100 border-t border-stone-100">
-                  ${state.notices
-                    .map(
-                      (nItem) => `
-                    <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <div class="min-w-0 space-y-0.5">
-                        <div class="flex flex-wrap items-center gap-2">
-                          ${
-                            nItem.title
-                              ? `<span class="font-semibold text-xs sm:text-sm text-stone-900">${escapeHtml(nItem.title)}</span>`
-                              : ''
-                          }
-                          ${
-                            nItem.date
-                              ? `<span class="text-[11px] text-stone-400 tabular-nums">${escapeHtml(nItem.date)}</span>`
-                              : ''
-                          }
-                        </div>
-                        ${
-                          nItem.summary
-                            ? `<p class="text-xs text-stone-600 leading-relaxed">${escapeHtml(nItem.summary)}</p>`
-                            : ''
-                        }
-                      </div>
-                      ${renderNoticeLinkControl(nItem)}
-                    </div>
-                  `
-                    )
-                    .join('')}
-                </div>
-              `
-                  : `
-                <p class="text-xs sm:text-[13px] text-stone-600 leading-relaxed">
-                  도서 출간 일정, 재입고 및 정오표·자료실 업데이트 소식을 전하는 공간입니다.
-                </p>
-              `
-              }
             </div>
           </div>
         </section>
