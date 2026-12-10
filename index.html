@@ -772,351 +772,28 @@
       `;
     }
 
-    const DEFAULT_ARCHIVE_DATA = [
-      {
-        id: 'lessons-from-the-titans',
-        title: '지름길은 없다',
-        subtitle: '위대한 산업재 기업이 전하는 장기 승자의 길 (Lessons from the Titans)',
-        authors: '스콧 데이비스 · 카터 코플런드 · 랍 워트하이머 지음 | generalfox(변영진) 옮김',
-        category: '경영·투자',
-        pubDate: '호라이즌프레스',
-        isbn: '979-11-992746-0-0',
-        releaseDate: '2025년 06월',
-        storeUrl: 'https://mkt.shopping.naver.com/link/683e8a3ce625370ec15b0f23',
-        coverImage: '썸네일_2.jpg',
-        coverThemeClass: 'bg-zinc-950 text-stone-100',
-        summary: '장기 복리 성과를 만들어 온 대표 산업재 기업들의 자본 배분과 운영 시스템 사례를 지면 너머의 표와 원문 비교, 강연 노트로 보충합니다.',
-        errata: [
-          {
-            edition: '초판 2쇄',
-            page: '40',
-            location: '위에서 9~10번째 줄',
-            before: 'CFM56 엔진을 단 737기는 3만 2,000대가 넘게 팔리며 가장 성공한 신제품으로 미국 역사에 길이 남았다.',
-            after: '**새** 엔진을 단 737기는 가장 성공한 신제품으로 미국 역사에 길이 남았고 **CFM56은 전 세계에서 누적** 3만 2,000대가 넘게 팔렸다.',
-            note: '737기가 아니라 CFM56 엔진의 판매량'
-          },
-          {
-            edition: '초판 2쇄',
-            page: '181',
-            location: '위에서 1번째 줄',
-            before: '그림 5.2 얼라이드 시그널의 태동기(1896~1986년)',
-            after: '~(**1920~1985**년)',
-            note: ''
-          }
-        ],
-        previewPages: [
-          {
-            pageNum: 1,
-            label: '표지 · 서문',
-            heading: '들어가며 — 왜 산업재 기업인가',
-            body: '실리콘밸리의 화려한 기술주 너머에는 수십 년간 묵묵히 주주가치를 복리로 불려온 산업재 거인들이 존재합니다. 다나허, 로퍼, 트랜스다임, 하니웰은 화려한 구호 대신 현장의 규율과 냉철한 자본 배분으로 시장을 이겼습니다.'
-          },
-          {
-            pageNum: 2,
-            label: 'p.14',
-            heading: '복리 승자들의 공통된 DNA',
-            body: '위대한 산업재 기업들은 경기 순환의 파도를 피하려 하지 않습니다. 대신 불황기에 우량 자산을 합리적 가격에 인수하고, 검증된 운영 시스템을 이식해 마진과 현금흐름을 구조적으로 끌어올립니다.'
-          },
-          {
-            pageNum: 3,
-            label: 'p.28',
-            heading: '1부. 자본 배분과 운영 시스템',
-            body: '다나허 비즈니스 시스템(DBS)은 단순한 품질 관리 도구가 아닙니다. 경영진부터 현장 작업자까지 동일한 언어로 문제를 정의하고 매일 개선을 실행하게 만드는 살아있는 운영 체제입니다.'
-          },
-          {
-            pageNum: 4,
-            label: 'p.42',
-            heading: '지속 가능한 경쟁우위의 원천',
-            body: '니치 시장에서 대체 불가능한 핵심 부품을 공급하는 기업은 강력한 가격 결정력을 갖습니다. 애프터마켓 비중이 높을수록 경기 침체기에도 안정적인 잉여현금흐름이 창출됩니다.'
-          }
-        ],
-        readerReviews: [
-          {
-            source: '네이버 스마트스토어 독자평',
-            quote: '단순한 기업 성공담이 아니라 자본 배분과 운영 시스템의 디테일을 숫자 중심으로 짚어주어 투자 기준을 세우는 데 큰 도움이 되었습니다.'
-          },
-          {
-            source: '독자 서평',
-            quote: '책 본문을 읽고 위키 자료실의 요약표와 체크리스트를 함께 대조하니 각 기업의 전략 차이가 훨씬 선명하게 들어옵니다.'
-          }
-        ],
-        chapters: [
-          {
-            chapterTitle: '들어가며. 왜 산업재 기업인가',
-            sections: [
-              {
-                id: 'titans-intro',
-                title: '평범해 보이는 산업에서 탄생한 압도적 복리 승자들',
-                pageRange: 'p.14–27',
-                materials: []
-              }
-            ]
-          },
-          {
-            chapterTitle: '1부. 자본 배분과 운영 시스템',
-            sections: [
-              {
-                id: 'titans-sec1',
-                title: '운영 시스템 정착과 수익성 지표 비교 (다나허)',
-                pageRange: 'p.28–83',
-                materials: [
-                  {
-                    type: 'chart',
-                    page: 'p.42',
-                    title: '운영 시스템 도입 전후 수익성 요약 비교표',
-                    meta: 'p.42 보충 데이터',
-                    description: '본문에서 다룬 운영 시스템 정착 과정의 핵심 개념을 독자가 한눈에 대조할 수 있도록 정리한 요약표입니다.',
-                    chartData: {
-                      headers: ['구분', '중점 과제', '핵심 지표', '비고'],
-                      rows: [
-                        ['초기 정착기', '현장 표준화 및 낭비 제거', '납기 준수율 · 재고 회전', '본문 1부 참고'],
-                        ['확장기', '인수 기업 운영 모델 이식', '영업이익률 개선폭', '통합 일정 관리'],
-                        ['성숙기', '지속적 개선 문화 내재화', '잉여현금흐름 전환율', '장기 추적 항목']
-                      ]
-                    }
-                  },
-                  {
-                    type: 'quote',
-                    page: 'p.61',
-                    title: 'DBS(다나허 비즈니스 시스템) 현장 운영 원칙 메모',
-                    meta: 'p.61 핵심 요약',
-                    description: '단발성 컨설팅이 아닌 현장 직원 스스로 문제를 정의하고 개선 사이클을 돌리는 핵심 습관 정리입니다.',
-                    quoteText: '• 정책 전개(Policy Deployment): 최상위 전략 목표를 현장 단위의 실행 과제로 분해\n• 일일 관리(Daily Management): 매일 핵심 지표를 점검하고 편차 발생 시 즉시 원인 규명'
-                  }
-                ]
-              },
-              {
-                id: 'titans-sec2',
-                title: '니치 시장과 현금흐름 중심 인수 전략 (로퍼 · 트랜스다임)',
-                pageRange: 'p.84–117',
-                materials: []
-              },
-              {
-                id: 'titans-sec3',
-                title: '산업재 포트폴리오 재편 사례 대조 (허니웰 · 유나이티드 테크놀로지스)',
-                pageRange: 'p.118–175',
-                materials: [
-                  {
-                    type: 'quote',
-                    page: 'p.142',
-                    title: '사업 포트폴리오 점검 질문 체크리스트',
-                    meta: 'p.142 독서 메모',
-                    description: '각 기업의 사업 구조 재편 맥락을 읽을 때 함께 대조해 볼 수 있는 핵심 점검 항목입니다.',
-                    quoteText: '1. 해당 사업부는 독자적인 경쟁 우위와 가격 결정력을 보유하고 있는가?\n2. 추가 자본을 투입할 때 기대 수익률이 자본비용을 상회하는가?\n3. 그룹 전체의 운영 역량이 해당 사업부의 성과에 실질적으로 기여하는가?'
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            chapterTitle: '2부. 현장 리더십과 장기 실행',
-            sections: [
-              {
-                id: 'titans-sec4',
-                title: '사이클 산업의 자본 규율과 규모화 (유나이티드 렌털스 · 캐터필러)',
-                pageRange: 'p.176–244',
-                materials: []
-              },
-              {
-                id: 'titans-sec5',
-                title: '제국의 흥망과 거버넌스의 교훈 (GE · 보잉)',
-                pageRange: 'p.245–379',
-                materials: [
-                  {
-                    type: 'video',
-                    page: 'p.298',
-                    title: '산업재 장기 투자 프레임워크 해설 안내',
-                    meta: 'p.298 참고 자료',
-                    description: '책에서 다루는 산업재 비즈니스 모델의 특징과 리스크 점검 포인트를 복습할 수 있는 참고 링크입니다.',
-                    externalUrl: 'https://mkt.shopping.naver.com/link/683e8a3ce625370ec15b0f23'
-                  }
-                ]
-              },
-              {
-                id: 'titans-sec6',
-                title: '독자용 복습 및 기업 분석 템플릿',
-                pageRange: 'p.380–412',
-                materials: [
-                  {
-                    type: 'pdf',
-                    page: 'p.388',
-                    title: '산업재 기업 분석 노트 구성안',
-                    meta: 'p.388 부록 가이드',
-                    description: '관심 기업을 직접 조사할 때 경영진 발언, 현금흐름, 사업부별 마진 추이를 기록하기 위한 정리 양식입니다.'
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      {
-        id: 'the-score-takes-care-of-itself',
-        title: '성적은 알아서 따라온다',
-        subtitle: 'NFL 전설의 감독 빌 월시의 리더십 (The Score Takes Care of Itself)',
-        authors: '빌 월시 · 스티브 제이미슨 · 크레이그 월시 지음',
-        category: '리더십·스포츠',
-        pubDate: '호라이즌프레스',
-        isbn: '979-11-992746-1-7',
-        releaseDate: '2026년 04월',
-        storeUrl: 'https://mkt.shopping.naver.com/link/69dc80405090d3336822b141',
-        coverImage: '썸네일 (1)_2.jpg',
-        coverThemeClass: 'bg-[#7C231D] text-stone-100',
-        summary: '결과(점수)가 아니라 과정과 기준(표준)에 집중했던 빌 월시의 리더십 철학을 표와 메모, 독서 가이드로 정리했습니다.',
-        previewPages: [
-          {
-            pageNum: 1,
-            label: '프롤로그',
-            heading: '가장 어두운 출발선에서',
-            body: '1979년 샌프란시스코 포티나이너스의 지휘봉을 잡았을 때 팀은 리그 최약체였습니다. 빌 월시는 우승을 외치는 대신 구단 전체의 행동 기준인 "퍼포먼스 표준(Standard of Performance)"을 세우는 일부터 시작했습니다.'
-          },
-          {
-            pageNum: 2,
-            label: 'p.18',
-            heading: '점수가 아니라 기준에 집중하라',
-            body: '스코어보드를 쳐다보는 것만으로는 단 1점도 올릴 수 없습니다. 우리가 통제할 수 있는 것은 오직 훈련의 밀도, 준비의 철저함, 그리고 모든 구성원이 매일 지키는 사소한 태도뿐입니다.'
-          },
-          {
-            pageNum: 3,
-            label: 'p.34',
-            heading: '1부. 기준과 표준 세우기',
-            body: '전화를 받는 방식부터 연습장에 들어서는 태도까지, 빌 월시는 조직의 모든 접점에 명확한 기대치를 부여했습니다. 기준이 문화로 자리 잡자 승리는 자연스러운 부산물이 되었습니다.'
-          },
-          {
-            pageNum: 4,
-            label: 'p.56',
-            heading: '위기 속에서 흔들리지 않는 침착함',
-            body: '패배 직후 리더가 감정에 휩쓸리면 조직 전체가 방향을 잃습니다. 월시는 경기 종료 휘슬이 울리는 순간 이미 다음 주 훈련 계획을 설계하며 냉정함을 유지했습니다.'
-          }
-        ],
-        readerReviews: [
-          {
-            source: '네이버 스마트스토어 독자평',
-            quote: '스포츠 리더십 책을 넘어 작은 팀이나 회사를 운영하는 사람에게 매일 점검해야 할 기준이 무엇인지 일깨워 주는 책입니다.'
-          },
-          {
-            source: '독자 서평',
-            quote: '퍼포먼스 표준 체크리스트를 팀 회의에 그대로 적용해 보았는데, 결과 압박 대신 실행 디테일에 집중하는 분위기가 만들어졌습니다.'
-          }
-        ],
-        chapters: [
-          {
-            chapterTitle: '프롤로그. 가장 어두운 출발선에서',
-            sections: [
-              {
-                id: 'walsh-sec0',
-                title: '2승 14패 팀을 맡으며 가장 먼저 바꾼 것',
-                pageRange: 'p.12–33',
-                materials: []
-              }
-            ]
-          },
-          {
-            chapterTitle: '1부. 기준과 표준 세우기',
-            sections: [
-              {
-                id: 'walsh-sec1',
-                title: '조직 표준(Standard of Performance) 설계',
-                pageRange: 'p.34–71',
-                materials: [
-                  {
-                    type: 'chart',
-                    page: 'p.41',
-                    title: '결과 중심 접근 vs 표준 중심 접근 비교',
-                    meta: 'p.41 보충 도표',
-                    description: '단기 스코어에 일희일비하기보다 일상적 행동 기준을 명확히 하는 방식의 차이를 정리했습니다.',
-                    chartData: {
-                      headers: ['구분', '초점', '일상 실행 기준', '기대 효과'],
-                      rows: [
-                        ['결과 중심', '최종 성적·수치', '단기 압박에 따른 흔들림', '변동성 확대'],
-                        ['표준 중심', '행동·디테일·규율', '훈련·소통·준비 과정의 일관성', '지속 가능한 경쟁력']
-                      ]
-                    }
-                  },
-                  {
-                    type: 'quote',
-                    page: 'p.56',
-                    title: '실행 기준(Standard of Performance) 5대 체크 항목',
-                    meta: 'p.56 현장 가이드',
-                    description: '구단 내 모든 구성원(코치·선수·프런트)에게 동일하게 적용했던 행동 규율 요약입니다.',
-                    quoteText: '1. 연습과 회의 시작 전 철저한 사전 준비\n2. 모든 구성원에 대한 상호 존중과 전문적 태도\n3. 실수 발생 시 감정적 비난 대신 즉각적인 교정 훈련'
-                  }
-                ]
-              },
-              {
-                id: 'walsh-sec2',
-                title: '디테일에 대한 집착과 사소한 습관의 힘',
-                pageRange: 'p.72–108',
-                materials: []
-              },
-              {
-                id: 'walsh-sec3',
-                title: '현장 소통과 디테일 기록',
-                pageRange: 'p.109–153',
-                materials: [
-                  {
-                    type: 'quote',
-                    page: 'p.124',
-                    title: '빌 월시 리더십 핵심 문장 노트',
-                    meta: 'p.124 발췌 메모',
-                    description: '팀 문화와 개인의 준비 태도를 돌아볼 때 다시 읽어볼 만한 핵심 주제 요약입니다.',
-                    quoteText: '“점수는 과정이 제대로 작동할 때 따라오는 결과다.”\n— 준비의 밀도와 기준의 일관성을 점검하는 독서 노트'
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            chapterTitle: '2부. 위기 대응과 문화 유지',
-            sections: [
-              {
-                id: 'walsh-sec4',
-                title: '패배 이후의 감정 통제와 다음 플레이 준비',
-                pageRange: 'p.154–187',
-                materials: []
-              },
-              {
-                id: 'walsh-sec5',
-                title: '승부처에서의 침착함과 실행력',
-                pageRange: 'p.188–231',
-                materials: [
-                  {
-                    type: 'video',
-                    page: 'p.205',
-                    title: '리더십 사례 스터디 가이드',
-                    meta: 'p.205 참고 링크',
-                    description: '변화하는 환경 속에서 팀의 원칙을 유지하는 방법을 살펴볼 수 있는 출판사 안내 페이지입니다.',
-                    externalUrl: 'https://mkt.shopping.naver.com/link/69dc80405090d3336822b141'
-                  }
-                ]
-              },
-              {
-                id: 'walsh-sec6',
-                title: '승계 계획과 후계 리더 육성',
-                pageRange: 'p.232–275',
-                materials: []
-              },
-              {
-                id: 'walsh-sec7',
-                title: '팀·조직 적용을 위한 회고 질문',
-                pageRange: 'p.276–304',
-                materials: [
-                  {
-                    type: 'pdf',
-                    page: 'p.289',
-                    title: '월간 표준 점검 워크시트 구성',
-                    meta: 'p.289 부록 가이드',
-                    description: '우리 팀이 지키기로 한 기준이 실제 업무 현장에서 어떻게 실행되고 있는지 점검하기 위한 회고 항목입니다.'
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      }
-    ];
-
+    const DEFAULT_ARCHIVE_DATA = [];
     let archiveBooks = [...DEFAULT_ARCHIVE_DATA];
+
+    function parseMaterialPageOrder(pageStr) {
+      const m = String(pageStr || '').match(/\d+/);
+      if (!m) return Number.POSITIVE_INFINITY;
+      const n = Number(m[0]);
+      return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
+    }
+
+    function getSortedSectionMaterials(sec) {
+      const list = Array.isArray(sec && sec.materials) ? sec.materials : [];
+      return list
+        .map((mat, origIdx) => ({ mat, origIdx }))
+        .sort((a, b) => {
+          const pa = parseMaterialPageOrder(a.mat && a.mat.page);
+          const pb = parseMaterialPageOrder(b.mat && b.mat.page);
+          if (pa !== pb) return pa - pb;
+          return a.origIdx - b.origIdx;
+        })
+        .map((entry) => entry.mat);
+    }
 
     function getTotalMaterialCount(book) {
       if (!book || !Array.isArray(book.chapters)) return 0;
@@ -1929,7 +1606,8 @@
       pdfFlipCache: {},
       customPdfByBook: {},
       dataSource: 'default',
-      notices: []
+      notices: [],
+      noticePageIndex: 0
     };
 
     function navigateToAbout() {
@@ -1943,6 +1621,15 @@
 
     function setAboutFilter(filterName) {
       state.aboutFilter = filterName;
+      renderApp();
+    }
+
+    function changeNoticePage(delta, totalPages) {
+      if (!totalPages || totalPages <= 1) return;
+      const current = state.noticePageIndex || 0;
+      const next = Math.max(0, Math.min(totalPages - 1, current + delta));
+      if (next === current) return;
+      state.noticePageIndex = next;
       renderApp();
     }
 
@@ -2852,54 +2539,53 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                       <p class="text-xs text-stone-500 mt-1 line-clamp-1">${escapeHtml(book.authors)}</p>
                     </div>
 
-                    <div class="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs text-stone-500">
-                      <span class="font-bold tracking-wide text-stone-600">위키 자료 하이라이트</span>
-                      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold border ${bookTheme.badgeBg}">
-                        <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
-                        자료 총 ${totalCount}건
-                      </span>
-                    </div>
+                    <div class="mt-3 pt-2.5 border-t border-stone-100 flex items-center gap-2">
+                      <div
+                        data-wiki-ticker-card="${escapeHtml(book.id)}"
+                        onmouseenter="setCatalogTickerPaused('${escapeHtml(book.id)}', true)"
+                        onmouseleave="setCatalogTickerPaused('${escapeHtml(book.id)}', false)"
+                        class="flex-1 min-w-0 bg-stone-50/90 border border-stone-200/70 rounded-xl px-2.5 py-1.5 h-[34px] flex items-center"
+                      >
+                        ${
+                          recentUpdates.length > 0
+                            ? (() => {
+                                const rawIdx = state.catalogTickerIndexByBook[book.id] || 0;
+                                const safeIdx = rawIdx % recentUpdates.length;
+                                const activeItem = recentUpdates[safeIdx];
+                                return `
+                          <button
+                            type="button"
+                            data-wiki-ticker-btn="${escapeHtml(book.id)}"
+                            onclick="navigateToBook('${book.id}', '${activeItem.sectionId}')"
+                            class="wiki-ticker-item w-full text-left flex items-center justify-between gap-2 group cursor-pointer"
+                          >
+                            <span class="flex items-center gap-1.5 min-w-0">
+                              <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.highlightDotActive}"></span>
+                              <span data-ticker-title class="text-[11px] font-medium text-stone-800 group-hover:text-stone-950 group-hover:underline truncate">
+                                ${escapeHtml(activeItem.title)}
+                              </span>
+                            </span>
+                            <span class="flex items-center gap-1 shrink-0">
+                              <span data-ticker-page class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${bookTheme.pageTag}">
+                                ${escapeHtml(activeItem.pageLabel)}
+                              </span>
+                              ${
+                                recentUpdates.length > 1
+                                  ? `<span data-ticker-count class="text-[10px] font-medium text-stone-400 tabular-nums">${safeIdx + 1}/${recentUpdates.length}</span>`
+                                  : ''
+                              }
+                            </span>
+                          </button>
+                        `;
+                              })()
+                            : `<p class="text-[11px] text-stone-400 truncate">등록된 보충 자료 준비 중</p>`
+                        }
+                      </div>
 
-                    <div
-                      data-wiki-ticker-card="${escapeHtml(book.id)}"
-                      onmouseenter="setCatalogTickerPaused('${escapeHtml(book.id)}', true)"
-                      onmouseleave="setCatalogTickerPaused('${escapeHtml(book.id)}', false)"
-                      class="mt-2 bg-stone-50/90 border border-stone-200/70 rounded-xl px-3 py-2 min-h-[38px] flex items-center"
-                    >
-                      ${
-                        recentUpdates.length > 0
-                          ? (() => {
-                              const rawIdx = state.catalogTickerIndexByBook[book.id] || 0;
-                              const safeIdx = rawIdx % recentUpdates.length;
-                              const activeItem = recentUpdates[safeIdx];
-                              return `
-                        <button
-                          type="button"
-                          data-wiki-ticker-btn="${escapeHtml(book.id)}"
-                          onclick="navigateToBook('${book.id}', '${activeItem.sectionId}')"
-                          class="wiki-ticker-item w-full text-left flex items-center justify-between gap-2.5 group cursor-pointer"
-                        >
-                          <span class="flex items-center gap-2 min-w-0">
-                            <span class="w-1.5 h-1.5 rounded-full shrink-0 ${bookTheme.highlightDotActive}"></span>
-                            <span data-ticker-title class="text-xs font-medium text-stone-800 group-hover:text-stone-950 group-hover:underline truncate">
-                              ${escapeHtml(activeItem.title)}
-                            </span>
-                          </span>
-                          <span class="flex items-center gap-1.5 shrink-0">
-                            <span data-ticker-page class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${bookTheme.pageTag}">
-                              ${escapeHtml(activeItem.pageLabel)}
-                            </span>
-                            ${
-                              recentUpdates.length > 1
-                                ? `<span data-ticker-count class="text-[10px] font-medium text-stone-400 tabular-nums">${safeIdx + 1}/${recentUpdates.length}</span>`
-                                : ''
-                            }
-                          </span>
-                        </button>
-                      `;
-                            })()
-                          : `<p class="text-xs text-stone-400">등록된 보충 자료가 준비 중입니다.</p>`
-                      }
+                      <span class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${bookTheme.badgeBg}">
+                        <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
+                        위키 자료 총 ${totalCount}건
+                      </span>
                     </div>
                   </div>
 
@@ -3168,18 +2854,57 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             </div>
 
             <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-4 sm:p-5 space-y-3">
-              <div>
-                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">NOTICE</span>
-                <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">소식 및 공지</h2>
+              <div class="flex items-end justify-between gap-2">
+                <div>
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">NOTICE</span>
+                  <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">소식 및 공지</h2>
+                </div>
+                ${
+                  Array.isArray(state.notices) && state.notices.length > 3
+                    ? (() => {
+                        const pageSize = 3;
+                        const totalPages = Math.ceil(state.notices.length / pageSize);
+                        const safePage = Math.max(0, Math.min(totalPages - 1, state.noticePageIndex || 0));
+                        return `
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="text-[11px] text-stone-400 tabular-nums mr-1">${safePage + 1} / ${totalPages}</span>
+                    <button
+                      type="button"
+                      onclick="changeNoticePage(-1, ${totalPages})"
+                      ${safePage === 0 ? 'disabled' : ''}
+                      aria-label="이전 공지 목록"
+                      class="w-7 h-7 rounded-lg border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-35 disabled:pointer-events-none inline-flex items-center justify-center text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      ←
+                    </button>
+                    <button
+                      type="button"
+                      onclick="changeNoticePage(1, ${totalPages})"
+                      ${safePage >= totalPages - 1 ? 'disabled' : ''}
+                      aria-label="다음 공지 목록"
+                      class="w-7 h-7 rounded-lg border border-stone-300 text-stone-800 hover:bg-stone-50 disabled:opacity-35 disabled:pointer-events-none inline-flex items-center justify-center text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      →
+                    </button>
+                  </div>
+                `;
+                      })()
+                    : ''
+                }
               </div>
               ${
                 Array.isArray(state.notices) && state.notices.length > 0
-                  ? `
-                <div class="divide-y divide-stone-100 border-t border-stone-100">
-                  ${state.notices
+                  ? (() => {
+                      const pageSize = 3;
+                      const totalPages = Math.ceil(state.notices.length / pageSize);
+                      const safePage = Math.max(0, Math.min(totalPages - 1, state.noticePageIndex || 0));
+                      const pagedNotices = state.notices.slice(safePage * pageSize, (safePage + 1) * pageSize);
+                      return `
+                <div class="divide-y divide-stone-200/80 border-t border-b border-stone-200/80">
+                  ${pagedNotices
                     .map(
                       (nItem) => `
-                    <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                       <div class="min-w-0 space-y-0.5">
                         <div class="flex flex-wrap items-center gap-2">
                           ${
@@ -3199,13 +2924,16 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                             : ''
                         }
                       </div>
-                      ${renderNoticeLinkControl(nItem)}
+                      <div class="self-start sm:self-center shrink-0">
+                        ${renderNoticeLinkControl(nItem)}
+                      </div>
                     </div>
                   `
                     )
                     .join('')}
                 </div>
-              `
+              `;
+                    })()
                   : `
                 <p class="text-xs sm:text-[13px] text-stone-600 leading-relaxed">
                   도서 출간 일정, 재입고 및 정오표·자료실 업데이트 소식을 전하는 공간입니다.
@@ -3392,6 +3120,11 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   `;
                 })()
               : `
+          ${(() => {
+            const isExpanded = Boolean(state.generalfoxExpanded);
+            const previewCount = 6;
+            const visibleItems = isExpanded ? filteredItems : allItems.slice(0, previewCount);
+            return `
           <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-stone-200/90 pb-4">
             <div>
               <div class="flex items-center gap-2.5">
@@ -3406,25 +3139,46 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <input
-                type="search"
-                value="${escapeHtml(state.generalfoxSearch || '')}"
-                oninput="setGeneralfoxSearch(this.value)"
-                placeholder="제목, 카테고리, 키워드 검색"
-                class="w-56 sm:w-64 px-3.5 py-2 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
-              />
-              <button
-                type="button"
-                onclick="loadGeneralfoxNotionArchive(true)"
-                class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 transition-colors cursor-pointer"
-              >
-                새로고침 \u21bb
-              </button>
+              ${
+                isExpanded
+                  ? `
+                <input
+                  type="search"
+                  value="${escapeHtml(state.generalfoxSearch || '')}"
+                  oninput="setGeneralfoxSearch(this.value)"
+                  placeholder="제목, 카테고리, 키워드 검색"
+                  class="w-56 sm:w-64 px-3.5 py-2 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
+                />
+                <button
+                  type="button"
+                  onclick="loadGeneralfoxNotionArchive(true)"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 transition-colors cursor-pointer"
+                >
+                  새로고침 ↻
+                </button>
+                <button
+                  type="button"
+                  onclick="toggleGeneralfoxExpanded(false)"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 bg-white text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer"
+                >
+                  최근 글만 보기 ↑
+                </button>
+              `
+                  : `
+                <button
+                  type="button"
+                  onclick="toggleGeneralfoxExpanded(true)"
+                  class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                >
+                  전체 아카이브 보기 (${allItems.length}건) →
+                </button>
+              `
+              }
             </div>
           </div>
 
           ${
-            kinds.length > 1
+            isExpanded && kinds.length > 1
               ? `
             <div class="flex flex-wrap items-center gap-2">
               ${kinds
@@ -3451,24 +3205,24 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           }
 
           ${
-            filteredItems.length > 0
+            visibleItems.length > 0
               ? `
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-7">
-              ${filteredItems
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+              ${visibleItems
                 .map(
                   (item) => `
-                <article id="gf-card-${escapeHtml(item.id)}" class="scroll-mt-24 bg-white/90 border border-stone-200/90 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between gap-4">
-                  <div class="space-y-2">
-                    <div class="flex items-center justify-between gap-2 text-xs text-stone-500">
-                      <span class="px-2 py-0.5 rounded bg-stone-900/10 text-stone-900 font-semibold">${escapeHtml(item.kind)}</span>
-                      <span>${escapeHtml(item.date || '')}</span>
+                <article id="gf-card-${escapeHtml(item.id)}" class="scroll-mt-24 bg-white/90 border border-stone-200/90 rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-3.5">
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between gap-2 text-[11px] text-stone-500">
+                      <span class="px-2 py-0.5 rounded bg-stone-900/10 text-stone-900 font-semibold text-[10px]">${escapeHtml(item.kind)}</span>
+                      <span class="tabular-nums">${escapeHtml(item.date || '')}</span>
                     </div>
-                    <h3 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 leading-snug">
+                    <h3 class="font-serif-kr text-sm sm:text-[15px] font-bold text-stone-900 leading-snug">
                       ${escapeHtml(item.title)}
                     </h3>
                     ${
                       item.summary || item.content
-                        ? `<p class="text-sm text-stone-600 leading-relaxed pt-1 line-clamp-3">${escapeHtml(item.summary || item.content)}</p>`
+                        ? `<p class="text-xs sm:text-[13px] text-stone-600 leading-relaxed pt-0.5 line-clamp-3">${escapeHtml(item.summary || item.content)}</p>`
                         : ''
                     }
                   </div>
@@ -3487,6 +3241,22 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                 )
                 .join('')}
             </div>
+
+            ${
+              !isExpanded && allItems.length > previewCount
+                ? `
+              <div class="pt-1 flex justify-center">
+                <button
+                  type="button"
+                  onclick="toggleGeneralfoxExpanded(true)"
+                  class="px-4 py-2 rounded-xl text-xs font-semibold border border-stone-300 bg-white/90 text-stone-800 hover:bg-stone-50 transition-colors cursor-pointer"
+                >
+                  전체 아카이브 보기 (${allItems.length}건) →
+                </button>
+              </div>
+            `
+                : ''
+            }
           `
               : `
             <div class="bg-white/90 border border-stone-200/90 rounded-2xl p-8 text-center space-y-2">
@@ -3495,6 +3265,8 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             </div>
           `
           }
+            `;
+          })()}
               `
           }
         </section>
@@ -4309,8 +4081,10 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
     }
 
     function renderDetailView() {
-      const book = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0];
-      if (!book) return renderCatalogView();
+      const book = archiveBooks.find((b) => b.id === state.selectedBookId) || archiveBooks[0] || null;
+      if (!book) {
+        return `<section class="max-w-4xl mx-auto px-4 sm:px-6 py-16 text-center space-y-2"><p class="text-sm font-semibold text-stone-800">도서 데이터를 불러오는 중이거나 등록된 도서가 없습니다.</p><p class="text-xs text-stone-500">잠시 후 다시 확인해 주세요.</p></section>`;
+      }
 
       detectBookThemeFromCover(book);
       const bookTheme = resolveBookTheme(book);
@@ -4490,7 +4264,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                                 hasMaterials
                                   ? `
                                 <ul class="pl-4 pr-2 pb-2 pt-1 space-y-1 border-l border-stone-200 ml-3 mt-0.5">
-                                  ${materials
+                                  ${getSortedSectionMaterials(sec)
                                     .map(
                                       (mat, mIdx) => `
                                     <li>
@@ -4554,7 +4328,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   .map((ch, chIdx) => {
                     const sectionsHtml = ch.sections
                       .map((sec) => {
-                        const visibleMaterials = Array.isArray(sec.materials) ? sec.materials : [];
+                        const visibleMaterials = getSortedSectionMaterials(sec);
 
                         if (visibleMaterials.length === 0) return '';
 
@@ -4626,18 +4400,18 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       root.innerHTML = `
         <div class="min-h-screen flex flex-col bg-[#F2EFE9] text-stone-900">
           <header id="site-header" class="sticky top-0 z-40 bg-[#F2EFE9] border-b border-transparent transition-colors duration-200">
-            <div class="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
-              <div class="flex items-center gap-6 sm:gap-8">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
+              <div class="flex items-center gap-3.5 sm:gap-8 min-w-0">
                 <a
                   href="./"
                   onclick="event.preventDefault(); navigateToCatalog();"
                   aria-label="Horizon Press 메인 페이지로 이동"
-                  class="flex items-center text-left cursor-pointer group shrink-0"
+                  class="flex items-center h-7 sm:h-8 w-[92px] sm:w-[124px] text-left cursor-pointer group shrink-0"
                 >
-                  ${renderBrandLogo('h-7 sm:h-8 w-auto object-contain transition-transform group-hover:scale-105')}
+                  ${renderBrandLogo('h-6 sm:h-8 w-auto max-w-full object-contain transition-transform group-hover:scale-105')}
                 </a>
 
-                <nav aria-label="주요 메뉴" class="flex items-center gap-5 sm:gap-6">
+                <nav aria-label="주요 메뉴" class="flex items-center gap-3.5 sm:gap-6 shrink-0">
                   <button
                     type="button"
                     onclick="navigateToCatalog()"
@@ -4664,19 +4438,21 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                     <span class="w-1.5 h-1.5 rounded-full bg-stone-950 shrink-0 transition-opacity ${
                       state.view === 'about' ? 'opacity-100' : 'opacity-0'
                     }"></span>
-                    <span>About</span>
+                    <span>ABOUT</span>
                   </button>
                 </nav>
               </div>
 
-              <div class="flex items-center gap-3">
+              <div class="flex items-center gap-2 sm:gap-3 shrink-0">
                 <a
                   href="${STORE_LINK}"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="hidden sm:inline-flex px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
+                  class="inline-flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0"
                 >
-                  호라이즌프레스 스토어 ↗
+                  <span class="sm:hidden">스토어</span>
+                  <span class="hidden sm:inline">호라이즌프레스 스토어</span>
+                  <span>↗</span>
                 </a>
               </div>
             </div>
@@ -4816,6 +4592,27 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
 
           archiveBooks = normalizedBooks;
           if (Array.isArray(payload.notices)) {
+            const parseNoticeTs = (n) => {
+              const dStr = n && n.date ? String(n.date).trim() : '';
+              if (!dStr) return Number.NEGATIVE_INFINITY;
+              const m = dStr.match(/(\d{4})[.\-/\s]*(\d{1,2})?[.\-/\s]*(\d{1,2})?/);
+              if (m) {
+                const y = Number(m[1]);
+                const mo = m[2] ? Math.max(0, Number(m[2]) - 1) : 0;
+                const da = m[3] ? Number(m[3]) : 1;
+                const ts = Date.UTC(y, mo, da);
+                if (Number.isFinite(ts)) return ts;
+              }
+              const parsed = Date.parse(dStr);
+              return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+            };
+            state.noticePageIndex = 0;
+            state.notices = payload.notices
+              .filter((n) => n && (String(n.title || '').trim() || String(n.summary || '').trim()))
+              .slice()
+              .sort((a, b) => parseNoticeTs(b) - parseNoticeTs(a));
+          }
+          if (Array.isArray(payload.notices)) {
             state.notices = payload.notices.filter(
               (n) => n && (String(n.title || '').trim() || String(n.summary || '').trim())
             );
@@ -4827,6 +4624,13 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             state.selectedBookId = archiveBooks[0].id;
           }
           renderApp();
+        } else if (payload && Array.isArray(payload.notices)) {
+          state.notices = payload.notices.filter(
+            (n) => n && (String(n.title || '').trim() || String(n.summary || '').trim())
+          );
+          if (state.view === 'about') {
+            renderApp();
+          }
         }
       } catch (_err) {}
     }
