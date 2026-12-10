@@ -8,6 +8,7 @@ const TABLE_BOOKS = 'Books';
 const TABLE_SECTIONS = 'Sections';
 const TABLE_MATERIALS = 'Materials';
 const TABLE_ERRATA = 'Errata';
+const TABLE_NOTICE = 'Notice';
 
 async function fetchAllRecords(baseId, token, tableName, sortField = 'order') {
   const records = [];
@@ -160,12 +161,45 @@ export async function onRequestGet(context) {
   }
 
   try {
-    const [bookRecords, sectionRecords, materialRecords, errataRecords] = await Promise.all([
+    const [bookRecords, sectionRecords, materialRecords, errataRecords, noticeRecords] = await Promise.all([
       fetchAllRecords(baseId, token, TABLE_BOOKS, 'order'),
       fetchAllRecords(baseId, token, TABLE_SECTIONS, 'order'),
       fetchAllRecords(baseId, token, TABLE_MATERIALS, 'order'),
-      fetchAllRecords(baseId, token, TABLE_ERRATA, null).catch(() => [])
+      fetchAllRecords(baseId, token, TABLE_ERRATA, null).catch(() => []),
+      fetchAllRecords(baseId, token, TABLE_NOTICE, null).catch(() => [])
     ]);
+
+    const parseOrderNum = (val) => {
+      if (val === null || val === undefined || val === '') return Number.POSITIVE_INFINITY;
+      const n = Number(String(val).replace(/[^0-9.-]/g, ''));
+      return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
+    };
+
+    const notices = noticeRecords
+      .filter((rec) => {
+        const f = rec.fields || {};
+        if (f.published === false || f.Published === false) return false;
+        return Boolean(String(f.title ?? f.제목 ?? f.summary ?? f.내용 ?? '').trim());
+      })
+      .map((rec, idx) => {
+        const f = rec.fields || {};
+        const rawOrder = f.order ?? f.Order ?? f.순서 ?? null;
+        return {
+          _idx: idx,
+          _order: parseOrderNum(rawOrder),
+          id: rec.id,
+          title: String(f.title ?? f.제목 ?? '').trim(),
+          summary: String(f.summary ?? f.내용 ?? f.description ?? '').trim(),
+          date: String(f.date ?? f.날짜 ?? '').trim(),
+          url: String(f.url ?? f.URL ?? f.link ?? f.링크 ?? '').trim(),
+          linkLabel: String(f.linkLabel ?? f.link_label ?? f.버튼명 ?? f.라벨 ?? '').trim()
+        };
+      })
+      .sort((a, b) => {
+        if (a._order !== b._order) return a._order - b._order;
+        return a._idx - b._idx;
+      })
+      .map(({ _idx, _order, ...rest }) => rest);
 
     const errataByBookRecordId = new Map();
     for (const rec of errataRecords) {
@@ -319,7 +353,7 @@ export async function onRequestGet(context) {
       });
 
     return jsonResponse(
-      { books: archive },
+      { books: archive, notices },
       200,
       { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' }
     );
