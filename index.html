@@ -1778,7 +1778,8 @@
       pdfFlipAnimDir: null,
       pdfFlipCache: {},
       customPdfByBook: {},
-      dataSource: 'default'
+      dataSource: 'default',
+      notices: []
     };
 
     function navigateToAbout() {
@@ -2907,6 +2908,68 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       document.body.appendChild(modal);
     }
 
+    function renderNoticeLinkControl(noticeItem) {
+      if (!noticeItem || typeof noticeItem !== 'object') return '';
+      const rawUrl = String(noticeItem.url || '').trim();
+      if (!rawUrl) return '';
+
+      const normalizedUrl = rawUrl.replace(
+        /^https?:\/\/horizon-archive-2pn\.pages\.dev\/?(?=#(?:drop|book)\/)/i,
+        'https://horizonpress.kr/'
+      );
+      const internalMatch = normalizedUrl.match(
+        /(?:^|\/\/horizonpress\.kr)\/?#(?:drop|book)\/([^/]+)(?:\/(.+))?$/i
+      );
+
+      if (internalMatch) {
+        const targetBookId = decodeURIComponent(internalMatch[1]);
+        const targetSub = internalMatch[2] ? decodeURIComponent(internalMatch[2]) : null;
+        const targetBook = archiveBooks.find((b) => b.id === targetBookId);
+        if (targetBook) detectBookThemeFromCover(targetBook);
+        const targetTheme = targetBook ? resolveBookTheme(targetBook) : BOOK_THEME_PALETTES.black;
+        const label = String(noticeItem.linkLabel || '').trim() || '도서 보기';
+
+        let onclickAttr = `navigateToBook('${escapeHtml(targetBookId)}')`;
+        if (targetSub === 'errata') {
+          onclickAttr = `navigateToBook('${escapeHtml(targetBookId)}'); setDetailTab('errata');`;
+        } else if (targetSub === 'preview') {
+          onclickAttr = `navigateToBook('${escapeHtml(targetBookId)}', 'preview')`;
+        } else if (targetSub === 'wiki') {
+          onclickAttr = `navigateToBook('${escapeHtml(targetBookId)}'); setDetailTab('wiki');`;
+        } else if (targetSub) {
+          onclickAttr = `navigateToBook('${escapeHtml(targetBookId)}', '${escapeHtml(targetSub)}')`;
+        }
+
+        return `
+          <button
+            type="button"
+            onclick="${onclickAttr}"
+            class="group/notebtn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold ${targetTheme.hoverTintBtn} transition-all cursor-pointer"
+          >
+            <span class="w-1.5 h-1.5 rounded-full ${targetTheme.dotColor} opacity-60 group-hover/notebtn:opacity-100 transition-opacity"></span>
+            <span>${escapeHtml(label)}</span>
+            <span class="transition-transform group-hover/notebtn:translate-x-0.5">→</span>
+          </button>
+        `;
+      }
+
+      const safeExternal = sanitizeUrl(rawUrl, '');
+      if (!safeExternal || safeExternal === '#') return '';
+      const label = String(noticeItem.linkLabel || '').trim() || '자세히 보기';
+
+      return `
+        <a
+          href="${escapeHtml(safeExternal)}"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+        >
+          <span>${escapeHtml(label)}</span>
+          <span>↗</span>
+        </a>
+      `;
+    }
+
     function renderAboutView() {
       if (!state.generalfoxLoadedOnce && !state.generalfoxLoading) {
         setTimeout(() => loadGeneralfoxNotionArchive(false), 0);
@@ -2966,20 +3029,29 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                     <div class="flex items-center gap-2.5 min-w-0">
                       <img
                         src="${escapeHtml(sanitizeUrl(generalfoxAvatarUrl, ''))}"
-                        alt="generalfox(변영진)"
+                        alt="generalfox"
                         class="w-8 h-8 rounded-full object-cover border border-stone-200 shrink-0 bg-stone-100"
                         onerror="this.style.display='none';"
                       />
-                      <span class="font-semibold text-xs sm:text-sm text-stone-900 truncate">generalfox(변영진)</span>
+                      <span class="font-semibold text-xs sm:text-sm text-stone-900 truncate">generalfox</span>
                     </div>
-                    <a
-                      href="https://blog.naver.com/thegeneralfox"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="shrink-0 px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
-                    >
-                      블로그 ↗
-                    </a>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onclick="scrollToGeneralfoxSection(true)"
+                        class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors cursor-pointer"
+                      >
+                        Archive ↓
+                      </button>
+                      <a
+                        href="https://blog.naver.com/thegeneralfox"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="px-2.5 py-1 rounded-lg text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                      >
+                        블로그 ↗
+                      </a>
+                    </div>
                   </div>
 
                   <div class="py-2 flex items-center justify-between gap-3">
@@ -3041,6 +3113,53 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   </a>
                 </div>
               </div>
+            </div>
+
+            <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-4 sm:p-5 space-y-3">
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">NOTES</span>
+                <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">출판사 소식 및 공지</h2>
+              </div>
+              ${
+                Array.isArray(state.notices) && state.notices.length > 0
+                  ? `
+                <div class="divide-y divide-stone-100 border-t border-stone-100">
+                  ${state.notices
+                    .map(
+                      (nItem) => `
+                    <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div class="min-w-0 space-y-0.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                          ${
+                            nItem.title
+                              ? `<span class="font-semibold text-xs sm:text-sm text-stone-900">${escapeHtml(nItem.title)}</span>`
+                              : ''
+                          }
+                          ${
+                            nItem.date
+                              ? `<span class="text-[11px] text-stone-400 tabular-nums">${escapeHtml(nItem.date)}</span>`
+                              : ''
+                          }
+                        </div>
+                        ${
+                          nItem.summary
+                            ? `<p class="text-xs text-stone-600 leading-relaxed">${escapeHtml(nItem.summary)}</p>`
+                            : ''
+                        }
+                      </div>
+                      ${renderNoticeLinkControl(nItem)}
+                    </div>
+                  `
+                    )
+                    .join('')}
+                </div>
+              `
+                  : `
+                <p class="text-xs sm:text-[13px] text-stone-600 leading-relaxed">
+                  도서 출간 일정, 재입고 및 정오표·자료실 업데이트 소식을 전하는 공간입니다.
+                </p>
+              `
+              }
             </div>
           </div>
         </section>
@@ -4546,6 +4665,11 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           });
 
           archiveBooks = normalizedBooks;
+          if (Array.isArray(payload.notices)) {
+            state.notices = payload.notices.filter(
+              (n) => n && (String(n.title || '').trim() || String(n.summary || '').trim())
+            );
+          }
           state.dataSource = 'airtable';
 
           const exists = archiveBooks.some((b) => b.id === state.selectedBookId);
