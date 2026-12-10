@@ -1576,6 +1576,11 @@
       renderApp();
     }
 
+    function toggleGeneralfoxExpanded(forceVal = null) {
+      state.generalfoxExpanded = typeof forceVal === 'boolean' ? forceVal : !state.generalfoxExpanded;
+      renderApp();
+    }
+
     const state = {
       view: 'catalog',
       aboutFilter: '전체',
@@ -2949,7 +2954,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">함께하는 이들</h2>
                 </div>
 
-                <div class="divide-y divide-stone-100 border-t border-stone-100">
+                <div class="divide-y divide-stone-200/80 border-t border-stone-200/80">
                   <div class="py-2 flex items-center justify-between gap-3">
                     <div class="flex items-center gap-2.5 min-w-0">
                       <img
@@ -3013,7 +3018,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   </p>
                 </div>
 
-                <div class="pt-2.5 border-t border-stone-100 flex flex-wrap items-center gap-2">
+                <div class="pt-2.5 border-t border-stone-200/80 flex flex-wrap items-center gap-2">
                   <a
                     href="https://www.instagram.com/hrznpress"
                     target="_blank"
@@ -3242,21 +3247,6 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                 .join('')}
             </div>
 
-            ${
-              !isExpanded && allItems.length > previewCount
-                ? `
-              <div class="pt-1 flex justify-center">
-                <button
-                  type="button"
-                  onclick="toggleGeneralfoxExpanded(true)"
-                  class="px-4 py-2 rounded-xl text-xs font-semibold border border-stone-300 bg-white/90 text-stone-800 hover:bg-stone-50 transition-colors cursor-pointer"
-                >
-                  전체 아카이브 보기 (${allItems.length}건) →
-                </button>
-              </div>
-            `
-                : ''
-            }
           `
               : `
             <div class="bg-white/90 border border-stone-200/90 rounded-2xl p-8 text-center space-y-2">
@@ -4401,7 +4391,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
         <div class="min-h-screen flex flex-col bg-[#F2EFE9] text-stone-900">
           <header id="site-header" class="sticky top-0 z-40 bg-[#F2EFE9] border-b border-transparent transition-colors duration-200">
             <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4">
-              <div class="flex items-center gap-3.5 sm:gap-8 min-w-0">
+              <div class="flex items-center gap-4 sm:gap-12 min-w-0">
                 <a
                   href="./"
                   onclick="event.preventDefault(); navigateToCatalog();"
