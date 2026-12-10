@@ -1138,11 +1138,11 @@
     }
 
     function getErrataAccentClass(bookTheme) {
-      if (!bookTheme || !bookTheme.name) return 'text-zinc-950 font-semibold underline decoration-zinc-900/35 underline-offset-4';
-      if (bookTheme.name === 'red') return 'text-[#7C231D] font-semibold';
-      if (bookTheme.name === 'green') return 'text-emerald-800 font-semibold';
-      if (bookTheme.name === 'gold') return 'text-amber-800 font-semibold';
-      return 'text-zinc-950 font-semibold';
+      if (!bookTheme || !bookTheme.name) return 'text-zinc-950 font-bold underline decoration-zinc-950/45 underline-offset-4';
+      if (bookTheme.name === 'red') return 'text-[#7C231D] font-bold';
+      if (bookTheme.name === 'green') return 'text-emerald-800 font-bold';
+      if (bookTheme.name === 'gold') return 'text-amber-800 font-bold';
+      return 'text-zinc-950 font-bold underline decoration-zinc-950/40 underline-offset-4';
     }
 
     function computeDiffMarkedAfter(beforeStr, afterStr) {
@@ -1174,7 +1174,7 @@
       return `${prefix}**${changed}**${suffix}`;
     }
 
-    function formatErrataHighlightHtml(rawText, accentClass = 'text-zinc-950 font-semibold', beforeText = '') {
+    function formatErrataHighlightHtml(rawText, accentClass = 'text-zinc-950 font-bold', beforeText = '') {
       if (!rawText) return '';
       let sourceText = String(rawText);
       if (!sourceText.includes('**') && beforeText) {
@@ -1217,9 +1217,6 @@
                 <span class="w-2 h-2 rounded-full ${bookTheme.dotColor} mr-0.5"></span>
                 <h2 class="text-sm font-bold text-stone-900">도서 정오표</h2>
                 ${renderLinkCopyIconBtn(`#drop/${encodeURIComponent(book.id)}/errata`, '정오표 링크 복사')}
-                <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold border ${bookTheme.pageTag} ml-1">
-                  총 ${items.length}건
-                </span>
               </div>
             </div>
 
@@ -1227,34 +1224,38 @@
               .map(
                 (grp) => `
               <div class="space-y-3">
-                <div class="flex items-center justify-center py-1">
-                  <h3 class="font-serif-kr text-sm sm:text-base font-bold text-stone-900 tracking-tight">
+                <div class="flex items-center justify-center gap-2 py-1">
+                  <h3 class="font-serif-kr text-xs sm:text-sm font-bold text-stone-900 tracking-tight">
                     ${escapeHtml(grp.edition)}
                   </h3>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${bookTheme.badgeBg}">
+                    <span class="w-1.5 h-1.5 rounded-full ${bookTheme.dotColor}"></span>
+                    ${grp.rows.length}건
+                  </span>
                 </div>
 
                 <!-- PC 표(Table) 뷰 -->
                 <div class="hidden sm:block overflow-hidden border border-stone-200/90 rounded-xl">
-                  <table class="w-full text-sm text-left border-collapse">
+                  <table class="w-full text-xs text-left border-collapse">
                     <thead class="bg-stone-100/90 text-stone-800 border-b border-stone-200 text-xs">
                       <tr>
-                        <th class="py-3 px-4 font-bold text-center w-20">쪽</th>
-                        <th class="py-3 px-4 font-bold text-center w-44">위치</th>
-                        <th class="py-3 px-4 font-bold text-center">수정 사항</th>
+                        <th class="py-2.5 px-4 font-bold text-center w-20">쪽</th>
+                        <th class="py-2.5 px-4 font-bold text-center w-44">위치</th>
+                        <th class="py-2.5 px-4 font-bold text-center">수정 사항</th>
                       </tr>
                     </thead>
-                    <tbody class="divide-y divide-stone-200/80 bg-white text-[13.5px]">
+                    <tbody class="divide-y divide-stone-200/80 bg-white text-xs">
                       ${grp.rows
                         .map(
                           (row) => `
                         <tr class="hover:bg-stone-50/60 transition-colors">
-                          <td class="py-4 px-4 text-center font-semibold text-stone-900 align-middle whitespace-nowrap">
+                          <td class="py-3.5 px-4 text-center font-semibold text-stone-900 align-middle whitespace-nowrap">
                             ${escapeHtml(row.page.replace(/^p\./i, ''))}
                           </td>
-                          <td class="py-4 px-4 text-center text-stone-700 align-middle">
+                          <td class="py-3.5 px-4 text-center text-stone-700 align-middle">
                             ${escapeHtml(row.location || '-')}
                           </td>
-                          <td class="py-4 px-5 text-stone-800 leading-[1.8] space-y-1">
+                          <td class="py-3.5 px-5 text-stone-800 leading-[1.75] space-y-1">
                             ${
                               row.before
                                 ? `<p class="font-serif-kr text-stone-700 whitespace-pre-line">${escapeHtml(row.before)}</p>`
@@ -1267,7 +1268,7 @@
                             }
                             ${
                               row.note
-                                ? `<p class="text-xs text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
+                                ? `<p class="text-[11px] text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
                                 : ''
                             }
                           </td>
@@ -1296,7 +1297,7 @@
                         }
                       </div>
 
-                      <div class="space-y-1.5 text-[13px] leading-[1.75] pt-1 border-t border-stone-200/70">
+                      <div class="space-y-1.5 text-xs leading-[1.7] pt-1 border-t border-stone-200/70">
                         ${
                           row.before
                             ? `<p class="font-serif-kr text-stone-600 whitespace-pre-line">${escapeHtml(row.before)}</p>`
@@ -1309,7 +1310,7 @@
                         }
                         ${
                           row.note
-                            ? `<p class="text-xs text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
+                            ? `<p class="text-[11px] text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
                             : ''
                         }
                       </div>
