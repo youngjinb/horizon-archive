@@ -1149,40 +1149,156 @@
     }
 
     function getErrataAccentClass(bookTheme) {
-      if (!bookTheme || !bookTheme.name) return 'text-zinc-950 font-bold underline decoration-zinc-950/45 underline-offset-4';
+      if (!bookTheme || !bookTheme.name) return 'text-zinc-950 font-bold';
       if (bookTheme.name === 'red') return 'text-[#7C231D] font-bold';
       if (bookTheme.name === 'green') return 'text-emerald-800 font-bold';
       if (bookTheme.name === 'gold') return 'text-amber-800 font-bold';
-      return 'text-zinc-950 font-bold underline decoration-zinc-950/40 underline-offset-4';
+      return 'text-zinc-950 font-bold';
     }
 
     function computeDiffMarkedAfter(beforeStr, afterStr) {
-      const b = String(beforeStr || '').trim();
-      const a = String(afterStr || '').trim();
+      const b = String(beforeStr || '').replace(/\*\*/g, '').trim();
+      const a = String(afterStr || '').replace(/\*\*/g, '').trim();
       if (!b || !a || b === a) return a;
 
-      // Common prefix length
-      let p = 0;
-      while (p < b.length && p < a.length && b[p] === a[p]) {
-        p++;
+      const bChars = Array.from(b);
+      const aChars = Array.from(a);
+      const m = bChars.length;
+      const n = aChars.length;
+
+      if (m === 0 || n === 0) return a;
+      if (m * n > 250000) return a;
+
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+      for (let i = m - 1; i >= 0; i--) {
+        for (let j = n - 1; j >= 0; j--) {
+          if (bChars[i] === aChars[j]) {
+            dp[i][j] = dp[i + 1][j + 1] + 1;
+          } else {
+            dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+          }
+        }
       }
 
-      // Common suffix length (without overlapping prefix)
-      let s = 0;
-      while (
-        s < (b.length - p) &&
-        s < (a.length - p) &&
-        b[b.length - 1 - s] === a[a.length - 1 - s]
-      ) {
-        s++;
+      const matchedB = new Array(m).fill(false);
+      const matchedA = new Array(n).fill(false);
+      let i = 0;
+      let j = 0;
+      while (i < m && j < n) {
+        if (bChars[i] === aChars[j]) {
+          matchedB[i] = true;
+          matchedA[j] = true;
+          i++;
+          j++;
+        } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+          i++;
+        } else {
+          j++;
+        }
       }
 
-      const prefix = a.slice(0, p);
-      const changed = a.slice(p, a.length - s);
-      const suffix = a.slice(a.length - s);
+      const matchedCountA = matchedA.filter(Boolean).length;
+      if (matchedCountA === 0) return a;
 
-      if (!changed.trim()) return a;
-      return `${prefix}**${changed}**${suffix}`;
+      const isWordChar = (ch) => !/\s/.test(ch);
+      const markA = new Array(n).fill(false);
+
+      // 1) Mark non-matched characters in after
+      for (let idx = 0; idx < n; idx++) {
+        if (!matchedA[idx] && isWordChar(aChars[idx])) {
+          markA[idx] = true;
+        }
+      }
+
+      // 2) For pure deletions (matchedA is all true on non-space chars, while matchedB has gaps),
+      // find where each deleted run in before aligns in after and highlight the adjacent anchor
+      const hasUnmatchedA = markA.some(Boolean);
+      if (!hasUnmatchedA) {
+        for (let bi = 0; bi < m; bi++) {
+          if (matchedB[bi] || !isWordChar(bChars[bi])) continue;
+          let bEnd = bi + 1;
+          while (bEnd < m && !matchedB[bEnd] && isWordChar(bChars[bEnd])) bEnd++;
+
+          // Find nearest matched char before bi in before, and map it to after
+          let anchorA = -1;
+          for (let prevB = bi - 1; prevB >= 0; prevB--) {
+            if (matchedB[prevB] && isWordChar(bChars[prevB])) {
+              let matchRank = 0;
+              for (let r = 0; r <= prevB; r++) {
+                if (matchedB[r] && bChars[r] === bChars[prevB]) matchRank++;
+              }
+              let seen = 0;
+              for (let aj = 0; aj < n; aj++) {
+                if (matchedA[aj] && aChars[aj] === bChars[prevB]) {
+                  seen++;
+                  if (seen === matchRank) {
+                    anchorA = aj;
+                    break;
+                  }
+                }
+              }
+              if (anchorA !== -1) break;
+            }
+          }
+
+          if (anchorA !== -1) {
+            // Highlight the word containing anchorA (or the anchor char itself)
+            let wStart = anchorA;
+            while (wStart > 0 && isWordChar(aChars[wStart - 1])) wStart--;
+            let wEnd = anchorA + 1;
+            while (wEnd < n && isWordChar(aChars[wEnd])) wEnd++;
+            for (let k = wStart; k < wEnd; k++) {
+              markA[k] = true;
+            }
+          } else {
+            // Deletion at the very beginning: highlight first non-space char/word of after
+            let firstA = 0;
+            while (firstA < n && !isWordChar(aChars[firstA])) firstA++;
+            if (firstA < n) {
+              let wEnd = firstA + 1;
+              while (wEnd < n && isWordChar(aChars[wEnd])) wEnd++;
+              for (let k = firstA; k < wEnd; k++) {
+                markA[k] = true;
+              }
+            }
+          }
+
+          bi = bEnd - 1;
+        }
+      }
+
+      // Bridge small matched gaps (1-2 chars) inside the same word when bounded by highlighted chars
+      for (let idx = 0; idx < n; idx++) {
+        if (!markA[idx] && matchedA[idx] && isWordChar(aChars[idx])) {
+          let prevMarked = false;
+          for (let p = idx - 1; p >= 0 && isWordChar(aChars[p]); p--) {
+            if (markA[p]) { prevMarked = true; break; }
+          }
+          let nextMarked = false;
+          for (let q = idx + 1; q < n && isWordChar(aChars[q]); q++) {
+            if (markA[q]) { nextMarked = true; break; }
+          }
+          if (prevMarked && nextMarked) {
+            markA[idx] = true;
+          }
+        }
+      }
+
+      let out = '';
+      let k = 0;
+      while (k < n) {
+        if (markA[k]) {
+          let end = k + 1;
+          while (end < n && markA[end]) end++;
+          out += `**${aChars.slice(k, end).join('')}**`;
+          k = end;
+        } else {
+          out += aChars[k];
+          k++;
+        }
+      }
+
+      return out;
     }
 
     function formatErrataHighlightHtml(rawText, accentClass = 'text-zinc-950 font-bold', beforeText = '') {
@@ -1263,7 +1379,7 @@
 
                 <!-- PC 표(Table) 뷰 -->
                 <div class="hidden sm:block overflow-hidden border border-stone-200/90 rounded-xl">
-                  <table class="w-full text-xs text-left border-collapse">
+                  <table class="w-full text-sm text-left border-collapse">
                     <thead class="bg-stone-100/90 text-stone-800 border-b border-stone-200 text-xs">
                       <tr>
                         <th class="py-2.5 px-4 font-bold text-center w-20">쪽</th>
@@ -1271,18 +1387,18 @@
                         <th class="py-2.5 px-4 font-bold text-center">수정 사항</th>
                       </tr>
                     </thead>
-                    <tbody class="divide-y divide-stone-200/80 bg-white text-xs">
+                    <tbody class="divide-y divide-stone-200/80 bg-white text-sm">
                       ${grp.rows
                         .map(
                           (row) => `
                         <tr class="hover:bg-stone-50/60 transition-colors">
                           <td class="py-3.5 px-4 text-center font-semibold text-stone-900 align-middle whitespace-nowrap">
-                            ${escapeHtml(row.page.replace(/^p\./i, ''))}
+                            ${escapeHtml(row.page.replace(/^p\.?\s*/i, ''))}
                           </td>
                           <td class="py-3.5 px-4 text-center text-stone-700 align-middle">
                             ${escapeHtml(row.location || '-')}
                           </td>
-                          <td class="py-3.5 px-5 text-stone-800 leading-[1.75] space-y-1">
+                          <td class="py-3.5 px-5 text-stone-800 leading-[1.8] space-y-1.5">
                             ${
                               row.before
                                 ? `<p class="font-serif-kr text-stone-700 whitespace-pre-line">${escapeHtml(row.before)}</p>`
@@ -1290,12 +1406,12 @@
                             }
                             ${
                               row.after
-                                ? `<p class="font-serif-kr text-stone-900 whitespace-pre-line"><span class="font-sans text-stone-500 font-semibold mr-1">→</span>${formatErrataHighlightHtml(row.after, highlightColor, row.before)}</p>`
+                                ? `<p class="font-serif-kr text-stone-900 whitespace-pre-line"><span class="font-sans text-stone-500 font-semibold mr-1.5">→</span>${formatErrataHighlightHtml(row.after, highlightColor, row.before)}</p>`
                                 : ''
                             }
                             ${
                               row.note
-                                ? `<p class="text-[11px] text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
+                                ? `<p class="text-xs text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
                                 : ''
                             }
                           </td>
@@ -1311,12 +1427,18 @@
                 <div class="sm:hidden space-y-3">
                   ${grp.rows
                     .map(
-                      (row) => `
+                      (row) => {
+                        const cleanPage = String(row.page || '').replace(/^p\.?\s*/i, '').trim();
+                        return `
                     <article class="rounded-xl border border-stone-200/90 bg-stone-50/50 p-4 space-y-2.5">
                       <div class="flex flex-wrap items-center gap-2">
-                        <span class="px-2 py-0.5 rounded-md text-xs font-bold border ${bookTheme.pageTag}">
-                          p.${escapeHtml(row.page.replace(/^p\./i, ''))}
-                        </span>
+                        ${
+                          cleanPage
+                            ? `<span class="px-2 py-0.5 rounded-md text-xs font-bold border ${bookTheme.pageTag}">
+                          p. ${escapeHtml(cleanPage)}
+                        </span>`
+                            : ''
+                        }
                         ${
                           row.location
                             ? `<span class="text-xs font-medium text-stone-600">${escapeHtml(row.location)}</span>`
@@ -1324,7 +1446,7 @@
                         }
                       </div>
 
-                      <div class="space-y-1.5 text-xs leading-[1.7] pt-1 border-t border-stone-200/70">
+                      <div class="space-y-1.5 text-sm leading-[1.8] pt-1 border-t border-stone-200/70">
                         ${
                           row.before
                             ? `<p class="font-serif-kr text-stone-600 whitespace-pre-line">${escapeHtml(row.before)}</p>`
@@ -1332,17 +1454,18 @@
                         }
                         ${
                           row.after
-                            ? `<p class="font-serif-kr text-stone-900 whitespace-pre-line"><span class="font-sans text-stone-500 font-semibold mr-1">→</span>${formatErrataHighlightHtml(row.after, highlightColor, row.before)}</p>`
+                            ? `<p class="font-serif-kr text-stone-900 whitespace-pre-line"><span class="font-sans text-stone-500 font-semibold mr-1.5">→</span>${formatErrataHighlightHtml(row.after, highlightColor, row.before)}</p>`
                             : ''
                         }
                         ${
                           row.note
-                            ? `<p class="text-[11px] text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
+                            ? `<p class="text-xs text-stone-500 pt-0.5">[${escapeHtml(row.note)}]</p>`
                             : ''
                         }
                       </div>
                     </article>
-                  `
+                  `;
+                      }
                     )
                     .join('')}
                 </div>
