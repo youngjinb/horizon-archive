@@ -7,6 +7,7 @@ const AIRTABLE_API_BASE = 'https://api.airtable.com/v0';
 const TABLE_BOOKS = 'Books';
 const TABLE_SECTIONS = 'Sections';
 const TABLE_MATERIALS = 'Materials';
+const TABLE_ERRATA = 'Errata';
 
 async function fetchAllRecords(baseId, token, tableName, sortField = 'order') {
   const records = [];
@@ -159,11 +160,54 @@ export async function onRequestGet(context) {
   }
 
   try {
-    const [bookRecords, sectionRecords, materialRecords] = await Promise.all([
+    const [bookRecords, sectionRecords, materialRecords, errataRecords] = await Promise.all([
       fetchAllRecords(baseId, token, TABLE_BOOKS, 'order'),
       fetchAllRecords(baseId, token, TABLE_SECTIONS, 'order'),
-      fetchAllRecords(baseId, token, TABLE_MATERIALS, 'order')
+      fetchAllRecords(baseId, token, TABLE_MATERIALS, 'order'),
+      fetchAllRecords(baseId, token, TABLE_ERRATA, null).catch(() => [])
     ]);
+
+    const errataByBookRecordId = new Map();
+    for (const rec of errataRecords) {
+      const f = rec.fields || {};
+      const linkedBooks = Array.isArray(f.Books)
+        ? f.Books
+        : Array.isArray(f.books)
+        ? f.books
+        : Array.isArray(f.book)
+        ? f.book
+        : [];
+      const pageVal = f.page ?? f.Page ?? f.쪽 ?? '';
+      const editionVal = f.edition ?? f.Edition ?? f.쇄수 ?? '초판 1쇄';
+      const locationVal = f.location ?? f.Location ?? f.위치 ?? '';
+      const beforeVal = f.before ?? f.Before ?? f['수정 전'] ?? '';
+      const afterVal = f.after ?? f.After ?? f['수정 후'] ?? '';
+      const noteVal = f.note ?? f.Note ?? f.비고 ?? '';
+
+      if (
+        String(pageVal).trim() === '' &&
+        String(beforeVal).trim() === '' &&
+        String(afterVal).trim() === ''
+      ) {
+        continue;
+      }
+
+      const errataItem = {
+        edition: String(editionVal || '초판 1쇄').trim() || '초판 1쇄',
+        page: String(pageVal ?? '').trim(),
+        location: String(locationVal ?? '').trim(),
+        before: String(beforeVal ?? '').trim(),
+        after: String(afterVal ?? '').trim(),
+        note: String(noteVal ?? '').trim()
+      };
+
+      for (const bookRecId of linkedBooks) {
+        if (!errataByBookRecordId.has(bookRecId)) {
+          errataByBookRecordId.set(bookRecId, []);
+        }
+        errataByBookRecordId.get(bookRecId).push(errataItem);
+      }
+    }
 
     const materialsBySectionRecordId = new Map();
     for (const rec of materialRecords) {
@@ -269,6 +313,7 @@ export async function onRequestGet(context) {
           previewPdfUrl,
           coverThemeClass: f.coverThemeClass || 'bg-zinc-950 text-stone-100',
           summary: f.summary || '',
+          errata: errataByBookRecordId.get(rec.id) || [],
           chapters: Array.from(chaptersMap.values())
         };
       });
