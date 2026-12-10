@@ -165,8 +165,14 @@ export async function onRequestGet(context) {
       fetchAllRecords(baseId, token, TABLE_BOOKS, 'order'),
       fetchAllRecords(baseId, token, TABLE_SECTIONS, 'order'),
       fetchAllRecords(baseId, token, TABLE_MATERIALS, 'order'),
-      fetchAllRecords(baseId, token, TABLE_ERRATA, null).catch(() => []),
-      fetchAllRecords(baseId, token, TABLE_NOTICE, null).catch(() => [])
+      fetchAllRecords(baseId, token, TABLE_ERRATA, null).catch((err) => {
+        console.error('[functions/api/archive] Errata 조회 오류:', err && err.message ? err.message : err);
+        return [];
+      }),
+      fetchAllRecords(baseId, token, TABLE_NOTICE, null).catch((err) => {
+        console.error('[functions/api/archive] Notice 조회 오류:', err && err.message ? err.message : err);
+        return [];
+      })
     ]);
 
     const parseOrderNum = (val) => {
@@ -178,24 +184,59 @@ export async function onRequestGet(context) {
     const notices = noticeRecords
       .filter((rec) => {
         const f = rec.fields || {};
-        if (f.published === false || f.Published === false) return false;
-        return Boolean(String(f.title ?? f.제목 ?? f.summary ?? f.내용 ?? '').trim());
+        const pubVal = f.published ?? f.Published ?? f.공개 ?? f.노출;
+        if (pubVal === false) return false;
+        return Boolean(
+          String(
+            f.title ??
+              f.제목 ??
+              f.summary ??
+              f.내용 ??
+              f.content ??
+              f.description ??
+              f.설명 ??
+              f.name ??
+              f.Name ??
+              ''
+          ).trim()
+        );
       })
       .map((rec, idx) => {
         const f = rec.fields || {};
         const rawOrder = f.order ?? f.Order ?? f.순서 ?? null;
+        const dateVal = f.date ?? f.날짜 ?? f.created ?? f.작성일 ?? '';
+        const formattedDate =
+          dateVal && typeof dateVal === 'object'
+            ? String(dateVal.start || dateVal.name || '').trim()
+            : String(dateVal ?? '').trim();
         return {
           _idx: idx,
           _order: parseOrderNum(rawOrder),
           id: rec.id,
-          title: String(f.title ?? f.제목 ?? '').trim(),
-          summary: String(f.summary ?? f.내용 ?? f.description ?? '').trim(),
-          date: String(f.date ?? f.날짜 ?? '').trim(),
+          title: String(f.title ?? f.제목 ?? f.name ?? f.Name ?? '').trim(),
+          summary: String(f.summary ?? f.내용 ?? f.content ?? f.description ?? f.설명 ?? '').trim(),
+          date: formattedDate,
           url: String(f.url ?? f.URL ?? f.link ?? f.링크 ?? '').trim(),
           linkLabel: String(f.linkLabel ?? f.link_label ?? f.버튼명 ?? f.라벨 ?? '').trim()
         };
       })
       .sort((a, b) => {
+        const parseDateTs = (dStr) => {
+          if (!dStr) return Number.NEGATIVE_INFINITY;
+          const m = String(dStr).match(/(\d{4})[.\-/\s]*(\d{1,2})?[.\-/\s]*(\d{1,2})?/);
+          if (m) {
+            const y = Number(m[1]);
+            const mo = m[2] ? Math.max(0, Number(m[2]) - 1) : 0;
+            const da = m[3] ? Number(m[3]) : 1;
+            const ts = Date.UTC(y, mo, da);
+            if (Number.isFinite(ts)) return ts;
+          }
+          const parsed = Date.parse(String(dStr));
+          return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+        };
+        const ta = parseDateTs(a.date);
+        const tb = parseDateTs(b.date);
+        if (ta !== tb) return tb - ta;
         if (a._order !== b._order) return a._order - b._order;
         return a._idx - b._idx;
       })
@@ -241,6 +282,22 @@ export async function onRequestGet(context) {
         }
         errataByBookRecordId.get(bookRecId).push(errataItem);
       }
+    }
+
+    const parsePageSortNum = (pageStr) => {
+      const m = String(pageStr || '').match(/\d+/);
+      if (!m) return Number.POSITIVE_INFINITY;
+      const n = Number(m[0]);
+      return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
+    };
+
+    for (const [, list] of errataByBookRecordId.entries()) {
+      list.sort((a, b) => {
+        const pa = parsePageSortNum(a.page);
+        const pb = parsePageSortNum(b.page);
+        if (pa !== pb) return pa - pb;
+        return 0;
+      });
     }
 
     const materialsBySectionRecordId = new Map();
