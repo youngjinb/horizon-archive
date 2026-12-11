@@ -1006,6 +1006,21 @@
         return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
       };
 
+      const parseEditionRank = (edStr) => {
+        const s = String(edStr || '').trim();
+        if (!s) return 999999;
+        const m = s.match(/(\d+)\s*쇄/);
+        if (m) {
+          const n = Number(m[1]);
+          if (Number.isFinite(n)) {
+            return s.includes('초판') ? n : 1000 + n;
+          }
+        }
+        const anyNum = s.match(/\d+/);
+        if (anyNum) return 5000 + Number(anyNum[0]);
+        return 900000;
+      };
+
       const groups = [];
       const groupMap = new Map();
       items.forEach((item, idx) => {
@@ -1017,6 +1032,8 @@
         }
         groupMap.get(key).rows.push({ ...item, _origIdx: idx });
       });
+
+      groups.sort((a, b) => parseEditionRank(a.edition) - parseEditionRank(b.edition));
 
       groups.forEach((grp) => {
         grp.rows.sort((a, b) => {
@@ -1069,13 +1086,13 @@
                         .map(
                           (row) => `
                         <tr class="hover:bg-stone-50/60 transition-colors">
-                          <td class="py-3.5 px-4 text-center font-semibold text-stone-900 align-middle whitespace-nowrap">
+                          <td class="py-2 px-3.5 text-center font-semibold text-stone-900 align-middle whitespace-nowrap">
                             ${escapeHtml(row.page.replace(/^p\.?\s*/i, ''))}
                           </td>
-                          <td class="py-3.5 px-4 text-center text-stone-700 align-middle">
+                          <td class="py-2 px-3.5 text-center text-stone-700 align-middle">
                             ${escapeHtml(row.location || '-')}
                           </td>
-                          <td class="py-3.5 px-5 text-stone-800 leading-[1.8] space-y-1.5">
+                          <td class="py-2 px-4 text-stone-800 leading-[1.55] space-y-1">
                             ${
                               row.before
                                 ? `<p class="font-serif-kr text-stone-700 whitespace-pre-line">${escapeHtml(row.before)}</p>`
@@ -1107,7 +1124,7 @@
                       (row) => {
                         const cleanPage = String(row.page || '').replace(/^p\.?\s*/i, '').trim();
                         return `
-                    <article class="rounded-xl border border-stone-200/90 bg-stone-50/50 p-3.5 space-y-2">
+                    <article class="rounded-xl border border-stone-200/90 bg-stone-50/50 p-2.5 space-y-1.5">
                       <div class="flex flex-wrap items-center gap-2">
                         ${
                           cleanPage
@@ -2622,7 +2639,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               const recentUpdates = allMaterialsNewestFirst;
 
               return `
-                <div class="bg-white border border-stone-200/90 rounded-2xl p-3 sm:p-3.5 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
+                <div class="bg-white border border-stone-200/90 rounded-2xl p-3.5 sm:p-4 shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between">
                   <div>
                     <div class="cursor-pointer" onclick="navigateToBook('${book.id}')">
                       ${renderBookCover(book, 'card')}
@@ -2953,7 +2970,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               </div>
             </div>
 
-            <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-3 sm:p-3.5 space-y-2">
+            <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
               <div class="flex items-end justify-between gap-2">
                 <div>
                   <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">NOTICE</span>
@@ -3043,7 +3060,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-3 sm:p-3.5 space-y-2">
+              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
                 <div>
                   <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">PEOPLE</span>
                   <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">함께하는 이들</h2>
@@ -3104,21 +3121,18 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                 </div>
               </div>
 
-              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-3 sm:p-3.5 flex flex-col justify-between gap-2">
+              <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
                 <div>
                   <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">INFO</span>
-                  <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">출판 정보 및 문의</h2>
+                  <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">문의 및 채널</h2>
                 </div>
 
-                <div class="pt-2 border-t border-stone-200/80 space-y-2 text-xs text-stone-600">
-                  <p class="text-[11px] sm:text-xs text-stone-600 leading-relaxed">
-                    출판사 신고 제2025-000127호, 통신판매업 신고 제2025-서울마포-1302호
-                  </p>
-                  <div class="flex items-center justify-between gap-2 pt-0.5">
-                    <span class="text-[11px] sm:text-xs text-stone-700 font-medium">납품·대량 구매 문의</span>
+                <div class="pt-2 border-t border-stone-200/80 space-y-2.5 text-xs text-stone-600">
+                  <div class="flex items-center gap-2.5">
+                    <span class="text-[11px] sm:text-xs text-stone-600">납품·대량 구매 문의</span>
                     <a
                       href="mailto:horizonpresskr@gmail.com"
-                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors shrink-0"
+                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors shrink-0"
                     >
                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <rect x="2" y="4" width="20" height="16" rx="2"></rect>
@@ -3127,7 +3141,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                       <span>이메일</span>
                     </a>
                   </div>
-                  <div class="pt-1.5 border-t border-stone-200/70 flex items-center justify-end gap-1.5">
+                  <div class="flex items-center justify-start gap-1.5">
                     <a
                       href="https://www.instagram.com/hrznpress"
                       target="_blank"
@@ -3301,7 +3315,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                 <button
                   type="button"
                   onclick="toggleGeneralfoxExpanded(true)"
-                  class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                  class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 transition-colors cursor-pointer"
                 >
                   전체 아카이브 보기 (${allItems.length}건) →
                 </button>
@@ -3344,7 +3358,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               ${visibleItems
                 .map(
                   (item) => `
-                <article id="gf-card-${escapeHtml(item.id)}" class="scroll-mt-24 bg-white/90 border border-stone-200/90 rounded-2xl p-3 sm:p-3.5 shadow-xs flex flex-col justify-between gap-2">
+                <article id="gf-card-${escapeHtml(item.id)}" class="scroll-mt-24 bg-white/90 border border-stone-200/90 rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col justify-between gap-2.5">
                   <div class="space-y-1.5">
                     <div class="flex items-center justify-between gap-2 text-[11px] text-stone-500">
                       <span class="px-2 py-0.5 rounded bg-stone-900/10 text-stone-900 font-semibold text-[10px]">${escapeHtml(item.kind)}</span>
