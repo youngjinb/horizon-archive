@@ -393,6 +393,9 @@ export async function onRequestGet(context) {
         return {
           id: f.slug || rec.id,
           title: f.title || '제목 미정',
+          originalTitle: String(
+            f.originalTitle ?? f.original_title ?? f.OriginalTitle ?? f['원제'] ?? ''
+          ).trim(),
           subtitle: f.subtitle || '',
           authors: f.authors || '',
           category: f.category || '도서',
