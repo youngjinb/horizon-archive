@@ -3127,7 +3127,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">문의 및 채널</h2>
                 </div>
 
-                <div class="pt-2 border-t border-stone-200/80 space-y-2.5 text-xs text-stone-600">
+                <div class="pt-2 border-t border-stone-200/80 space-y-2 text-xs text-stone-600">
                   <div class="flex items-center gap-2.5">
                     <span class="text-[11px] sm:text-xs text-stone-600">납품·대량 구매 문의</span>
                     <a
@@ -3170,6 +3170,9 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                       </svg>
                     </a>
                   </div>
+                  <p class="pt-0.5 text-[11px] text-stone-400 leading-relaxed">
+                    출판사 신고 제2025-000127호, 통신판매업 신고 제2025-서울마포-1302호
+                  </p>
                 </div>
               </div>
             </div>
@@ -3294,7 +3297,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   value="${escapeHtml(state.generalfoxSearch || '')}"
                   oninput="setGeneralfoxSearch(this.value)"
                   placeholder="제목, 카테고리, 키워드 검색"
-                  class="w-56 sm:w-64 px-3.5 py-2 rounded-xl bg-white border border-stone-300 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
+                  class="w-44 sm:w-52 px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
                 />
                 <button
                   type="button"
