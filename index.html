@@ -2066,6 +2066,99 @@
       return vid ? `https://www.youtube.com/embed/${vid}` : '';
     }
 
+    function renderRichTextBlock(rawText, baseTextClass = 'text-xs sm:text-sm text-stone-600 leading-relaxed') {
+      if (!rawText) return '';
+      const text = String(rawText).replace(/\r\n/g, '\n').trim();
+      if (!text) return '';
+
+      const formatInlineMd = (str) => {
+        let s = escapeHtml(str);
+        // Markdown links [label](url)
+        s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, lbl, url) => {
+          const safe = escapeHtml(sanitizeUrl(url, '#'));
+          return `<a href="${safe}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 text-stone-900 hover:text-stone-700">${lbl}</a>`;
+        });
+        // Bold **text**
+        s = s.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-stone-900">$1</strong>');
+        // Italic *text* or _text_
+        s = s.replace(/(^|[\s(])\*([^*\n]+?)\*(?=[\s).,!?:;]|$)/g, '$1<em class="italic">$2</em>');
+        s = s.replace(/(^|[\s(])_([^_\n]+?)_(?=[\s).,!?:;]|$)/g, '$1<em class="italic">$2</em>');
+        // Inline code `code`
+        s = s.replace(/`([^`\n]+?)`/g, '<code class="px-1 py-0.5 rounded bg-stone-100 text-[0.9em] text-stone-800">$1</code>');
+        return s;
+      };
+
+      const lines = text.split('\n');
+      const blocks = [];
+      let bulletItems = [];
+      let numItems = [];
+      let paraLines = [];
+
+      const flushPara = () => {
+        if (paraLines.length === 0) return;
+        blocks.push(`<p class="${baseTextClass} whitespace-pre-line">${paraLines.map(formatInlineMd).join('<br />')}</p>`);
+        paraLines = [];
+      };
+      const flushBullets = () => {
+        if (bulletItems.length === 0) return;
+        blocks.push(
+          `<ul class="space-y-1.5 ${baseTextClass}">` +
+            bulletItems
+              .map(
+                (itemHtml) =>
+                  `<li class="flex items-start gap-2"><span class="select-none shrink-0 text-stone-400 leading-relaxed">•</span><span class="min-w-0 flex-1 break-keep">${itemHtml}</span></li>`
+              )
+              .join('') +
+            `</ul>`
+        );
+        bulletItems = [];
+      };
+      const flushNums = () => {
+        if (numItems.length === 0) return;
+        blocks.push(
+          `<ol class="space-y-1.5 ${baseTextClass}">` +
+            numItems
+              .map(
+                (entry) =>
+                  `<li class="flex items-start gap-2"><span class="select-none shrink-0 text-stone-500 font-medium tabular-nums">${escapeHtml(entry.num)}.</span><span class="min-w-0 flex-1 break-keep">${entry.html}</span></li>`
+              )
+              .join('') +
+            `</ol>`
+        );
+        numItems = [];
+      };
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+          flushPara();
+          flushBullets();
+          flushNums();
+          continue;
+        }
+        const bulletMatch = line.match(/^(?:[-*•·])\s+(.*)$/);
+        const numMatch = line.match(/^(\d+)[.)]\s+(.*)$/);
+        if (bulletMatch) {
+          flushPara();
+          flushNums();
+          bulletItems.push(formatInlineMd(bulletMatch[1]));
+        } else if (numMatch) {
+          flushPara();
+          flushBullets();
+          numItems.push({ num: numMatch[1], html: formatInlineMd(numMatch[2]) });
+        } else {
+          flushBullets();
+          flushNums();
+          paraLines.push(line);
+        }
+      }
+      flushPara();
+      flushBullets();
+      flushNums();
+
+      return `<div class="space-y-2">${blocks.join('')}</div>`;
+    }
+
 function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THEME_PALETTES.black) {
       const directUrl = `#drop/${encodeURIComponent(bookId)}/${encodeURIComponent(sectionId)}`;
       const externalLinks = parseExternalLinks(
@@ -2098,7 +2191,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
           </h4>
           ${
             mat.description
-              ? `<p class="pl-[14px] text-xs sm:text-sm text-stone-600 leading-relaxed mb-3 whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>`
+              ? `<div class="pl-[14px] mb-3">${renderRichTextBlock(mat.description, 'text-xs sm:text-sm text-stone-600 leading-relaxed')}</div>`
               : ''
           }
 
@@ -2357,7 +2450,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               ✕
             </button>
           </div>
-          ${mat.description ? `<p class="mt-4 text-sm text-stone-700 leading-relaxed whitespace-pre-line">${escapeHtml(String(mat.description).trim())}</p>` : ''}
+          ${mat.description ? `<div class="mt-4">${renderRichTextBlock(mat.description, 'text-sm text-stone-700 leading-relaxed')}</div>` : ''}
           ${extraBody}
           <div class="mt-6 flex flex-wrap items-center justify-end gap-2 pt-4 border-t border-stone-100">
             ${externalLinks
@@ -3012,36 +3105,49 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
               </div>
 
               <div class="bg-white/85 border border-stone-200/90 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
-                <div class="space-y-1.5">
+                <div>
                   <span class="text-[10px] font-bold uppercase tracking-wider text-stone-400">CONNECT</span>
-                  <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900">채널 및 문의</h2>
-                  <p class="text-xs sm:text-[13px] text-stone-600 leading-relaxed">
-                    신간 DROP 소식과 위키 자료 업데이트, 독자 소통 채널과 이메일 문의를 한곳에 모았습니다.
-                  </p>
+                  <h2 class="font-serif-kr text-[15px] sm:text-base font-bold text-stone-900 mt-0.5">채널 및 문의</h2>
                 </div>
 
-                <div class="pt-2.5 border-t border-stone-200/80 flex flex-wrap items-center gap-2">
+                <div class="pt-2.5 border-t border-stone-200/80 flex items-center gap-2">
                   <a
                     href="https://www.instagram.com/hrznpress"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                    title="인스타그램"
+                    aria-label="인스타그램"
+                    class="w-9 h-9 rounded-xl border border-stone-300 text-stone-800 hover:bg-stone-50 hover:text-stone-950 transition-colors inline-flex items-center justify-center shrink-0"
                   >
-                    인스타그램 ↗
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                      <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                    </svg>
                   </a>
                   <a
                     href="https://t.me/hrznpress"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-stone-300 text-stone-800 hover:bg-stone-50 transition-colors"
+                    title="텔레그램"
+                    aria-label="텔레그램"
+                    class="w-9 h-9 rounded-xl border border-stone-300 text-stone-800 hover:bg-stone-50 hover:text-stone-950 transition-colors inline-flex items-center justify-center shrink-0"
                   >
-                    텔레그램 ↗
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="22" y1="2" x2="11" y2="13"></line>
+                      <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
                   </a>
                   <a
                     href="mailto:horizonpresskr@gmail.com"
-                    class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 transition-colors"
+                    title="이메일"
+                    aria-label="이메일"
+                    class="w-9 h-9 rounded-xl bg-stone-900 text-white hover:bg-stone-800 transition-colors inline-flex items-center justify-center shrink-0"
                   >
-                    이메일 보내기 ✉
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+                    </svg>
                   </a>
                 </div>
               </div>
@@ -3181,7 +3287,7 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                   onclick="toggleGeneralfoxExpanded(false)"
                   class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-stone-300 bg-white text-stone-700 hover:bg-stone-50 transition-colors cursor-pointer"
                 >
-                  요약만 보기 ↑
+                  하이라이트 보기 ↑
                 </button>
               `
                   : `
@@ -4174,14 +4280,26 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
                 <p class="text-xs text-stone-500 mt-2 pt-2 border-t border-stone-100">${escapeHtml(book.authors)}</p>
               </div>
 
-              <div class="pt-3 border-t border-stone-100 grid grid-cols-2 gap-3 text-xs">
+              <div class="pt-3 border-t border-stone-100 space-y-2.5 text-xs">
+                ${
+                  book.originalTitle
+                    ? `
                 <div>
-                  <span class="block text-[11px] text-stone-400">ISBN</span>
-                  <span class="font-medium text-stone-800 mt-0.5 block">${escapeHtml(book.isbn || '-')}</span>
+                  <span class="block text-[11px] text-stone-400">원제</span>
+                  <span class="font-medium text-stone-800 mt-0.5 block">${escapeHtml(book.originalTitle)}</span>
                 </div>
-                <div>
-                  <span class="block text-[11px] text-stone-400">출간일</span>
-                  <span class="font-medium text-stone-800 mt-0.5 block">${escapeHtml(book.releaseDate || '-')}</span>
+                `
+                    : ''
+                }
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <span class="block text-[11px] text-stone-400">ISBN</span>
+                    <span class="font-medium text-stone-800 mt-0.5 block">${escapeHtml(book.isbn || '-')}</span>
+                  </div>
+                  <div>
+                    <span class="block text-[11px] text-stone-400">출간일</span>
+                    <span class="font-medium text-stone-800 mt-0.5 block">${escapeHtml(book.releaseDate || '-')}</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -4568,6 +4686,13 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
         : [];
       const normalized = {
         ...rawBook,
+        originalTitle: String(
+          rawBook.originalTitle ??
+            rawBook.original_title ??
+            rawBook.OriginalTitle ??
+            rawBook['원제'] ??
+            ''
+        ).trim(),
         chapters: normalizedChapters,
         errata: normalizedErrata,
         coverImage: extractCoverImageUrl(rawBook.coverImage),
