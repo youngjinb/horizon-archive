@@ -1,307 +1,664 @@
 /**
- * Horizon Press — 더 읽을거리 (www.generalfox.kr)
- * Cloudflare Pages Functions용 Notion API 보안 중계 함수
+ * 호라이즌프레스 — Cloudflare Pages Functions용 Notion 보안 API 중계 함수
  *
- * [파일 위치]
- * - generalfox 저장소의 `functions/api/posts.js` 경로에 업로드하세요.
- * - Cloudflare Pages가 자동으로 `/api/posts` 경로로 연결해 줍니다.
- *
- * [필수 환경 변수 (Cloudflare Pages > Settings > Environment variables)]
- * - NOTION_TOKEN       : 노션 API 통합 시크릿 토큰 (secret_... 또는 ntn_...)
- * - NOTION_DATABASE_ID : 노션 데이터베이스 ID (32자리 영문/숫자)
+ * 지원 경로:
+ * - GET /api/posts
+ * - GET /api/posts?id=<page_id>
  */
 
 const NOTION_API_BASE = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
+const CACHE_TTL_SECONDS = 600; // 10분 캐싱으로 API 호출량 절감
+
+function isValidNotionId(rawId) {
+  if (typeof rawId !== 'string') return false;
+  const trimmed = rawId.trim();
+  const compact = trimmed.replace(/-/g, '');
+  return /^[0-9a-fA-F]{32}$/.test(compact);
+}
 
 function jsonResponse(body, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
       ...extraHeaders
     }
   });
 }
 
-// 노션 다양한 속성(Title, Rich Text, Select, Multi-select, Date, Files, URL 등)에서 안전하게 값 추출
+function notionHeaders(token) {
+  return {
+    Authorization: `Bearer ${token}`,
+    'Notion-Version': NOTION_VERSION,
+    'Content-Type': 'application/json'
+  };
+}
+
 function extractPlainText(richTextArr) {
   if (!Array.isArray(richTextArr)) return '';
-  return richTextArr.map((t) => t.plain_text || '').join('');
+  return richTextArr
+    .map((item) => (item && typeof item.plain_text === 'string' ? item.plain_text : ''))
+    .join('');
 }
 
-function getPropertyByNames(properties, candidateNames) {
-  if (!properties) return null;
-  for (const name of candidateNames) {
-    if (properties[name] !== undefined) return properties[name];
+function extractTitle(prop) {
+  if (!prop || typeof prop !== 'object') return '';
+  if (prop.type === 'title') {
+    return extractPlainText(prop.title);
   }
-  const lowerMap = Object.keys(properties).reduce((acc, k) => {
-    acc[k.trim().toLowerCase()] = properties[k];
-    return acc;
-  }, {});
-  for (const name of candidateNames) {
-    const found = lowerMap[name.trim().toLowerCase()];
-    if (found !== undefined) return found;
+  if (prop.type === 'rich_text') {
+    return extractPlainText(prop.rich_text);
   }
-  return null;
+  return '';
 }
 
-function readTextProp(prop) {
-  if (!prop) return '';
-  switch (prop.type) {
-    case 'title':
-      return extractPlainText(prop.title);
-    case 'rich_text':
-      return extractPlainText(prop.rich_text);
-    case 'select':
-      return prop.select ? prop.select.name || '' : '';
-    case 'status':
-      return prop.status ? prop.status.name || '' : '';
-    case 'url':
-      return prop.url || '';
-    case 'number':
-      return prop.number !== null && prop.number !== undefined ? String(prop.number) : '';
-    case 'formula':
-      if (prop.formula?.type === 'string') return prop.formula.string || '';
-      if (prop.formula?.type === 'number') return String(prop.formula.number ?? '');
-      return '';
-    default:
-      return '';
+function extractRichText(prop) {
+  if (!prop || typeof prop !== 'object') return '';
+  if (prop.type === 'rich_text') {
+    return extractPlainText(prop.rich_text);
   }
+  if (prop.type === 'title') {
+    return extractPlainText(prop.title);
+  }
+  return '';
 }
 
-function readMultiSelectProp(prop) {
-  if (!prop) return [];
+function extractDate(prop) {
+  if (!prop || typeof prop !== 'object') return '';
+  if (prop.type === 'date' && prop.date && prop.date.start) {
+    return String(prop.date.start).slice(0, 10);
+  }
+  if (prop.type === 'created_time' && prop.created_time) {
+    return String(prop.created_time).slice(0, 10);
+  }
+  if (prop.type === 'last_edited_time' && prop.last_edited_time) {
+    return String(prop.last_edited_time).slice(0, 10);
+  }
+  return '';
+}
+
+function extractCheckbox(prop) {
+  if (!prop || typeof prop !== 'object') return false;
+  if (prop.type === 'checkbox') {
+    return Boolean(prop.checkbox);
+  }
+  return false;
+}
+
+function extractSelect(prop) {
+  if (!prop || typeof prop !== 'object') return '';
+  if (prop.type === 'select' && prop.select && prop.select.name) {
+    return String(prop.select.name);
+  }
+  if (prop.type === 'status' && prop.status && prop.status.name) {
+    return String(prop.status.name);
+  }
+  return '';
+}
+
+function extractMultiSelect(prop) {
+  if (!prop || typeof prop !== 'object') return [];
   if (prop.type === 'multi_select' && Array.isArray(prop.multi_select)) {
-    return prop.multi_select.map((item) => item.name).filter(Boolean);
-  }
-  if (prop.type === 'select' && prop.select?.name) {
-    return [prop.select.name];
-  }
-  const rawText = readTextProp(prop);
-  if (rawText) {
-    return rawText
-      .split(',')
-      .map((s) => s.trim())
+    return prop.multi_select
+      .map((item) => (item && item.name ? String(item.name) : ''))
       .filter(Boolean);
   }
   return [];
 }
 
-function readDateProp(prop, fallbackIso) {
-  if (prop && prop.type === 'date' && prop.date?.start) {
-    return prop.date.start.slice(0, 10);
+function extractUrl(prop) {
+  if (!prop || typeof prop !== 'object') return '';
+  if (prop.type === 'url' && typeof prop.url === 'string') {
+    return prop.url;
   }
-  const textDate = readTextProp(prop);
-  if (textDate) return textDate;
-  return fallbackIso ? String(fallbackIso).slice(0, 10) : '';
-}
-
-function readFileOrUrlProp(prop, pageCover) {
-  if (prop) {
-    if (prop.type === 'files' && Array.isArray(prop.files) && prop.files.length > 0) {
-      const first = prop.files[0];
-      if (first.type === 'external' && first.external?.url) return first.external.url;
-      if (first.type === 'file' && first.file?.url) return first.file.url;
+  if (prop.type === 'files' && Array.isArray(prop.files) && prop.files.length > 0) {
+    const first = prop.files[0];
+    if (first.type === 'external' && first.external && first.external.url) {
+      return first.external.url;
     }
-    if (prop.type === 'url' && prop.url) {
-      return prop.url;
+    if (first.type === 'file' && first.file && first.file.url) {
+      return first.file.url;
     }
-  }
-  // 썸네일 속성이 비어 있으면 노션 페이지 상단 커버(Cover) 이미지 폴백
-  if (pageCover) {
-    if (pageCover.type === 'external' && pageCover.external?.url) return pageCover.external.url;
-    if (pageCover.type === 'file' && pageCover.file?.url) return pageCover.file.url;
   }
   return '';
 }
 
-function mapNotionPageToPost(page) {
-  const props = page.properties || {};
+function findProperty(properties, candidateNames) {
+  if (!properties || typeof properties !== 'object') return null;
 
-  const titleProp = getPropertyByNames(props, ['제목', 'Title', 'Name', '이름']);
-  const thinkerProp = getPropertyByNames(props, ['thinker', 'Thinker', '사상가', '저자']);
-  const categoryProp = getPropertyByNames(props, ['카테고리', 'Category', '분류']);
-  const tagsProp = getPropertyByNames(props, ['태그', 'Tags', 'Tag']);
-  const descProp = getPropertyByNames(props, ['설명', 'Description', '요약', 'Summary']);
-  const dateProp = getPropertyByNames(props, ['날짜', 'Date', '작성일', 'Published Date']);
-  const introProp = getPropertyByNames(props, ['소개글', 'Intro', 'Introduction', '머리말']);
-  const thumbProp = getPropertyByNames(props, ['썸네일', 'Thumbnail', 'Cover', '이미지']);
-  const translationProp = getPropertyByNames(props, ['본문 번역', '번역', 'Translation', 'Content', '본문']);
+  for (const name of candidateNames) {
+    if (Object.prototype.hasOwnProperty.call(properties, name) && properties[name]) {
+      return properties[name];
+    }
+  }
+
+  const lowerMap = new Map();
+  for (const [key, val] of Object.entries(properties)) {
+    lowerMap.set(key.toLowerCase().trim(), val);
+  }
+
+  for (const name of candidateNames) {
+    const found = lowerMap.get(name.toLowerCase().trim());
+    if (found) return found;
+  }
+
+  return null;
+}
+
+function isPostPublished(properties) {
+  const pubProp = findProperty(properties, [
+    'Published',
+    'published',
+    '공개',
+    '발행',
+    '게시',
+    'Status',
+    'status',
+    '상태'
+  ]);
+
+  if (!pubProp) {
+    return true;
+  }
+
+  if (pubProp.type === 'checkbox') {
+    return Boolean(pubProp.checkbox);
+  }
+
+  if (pubProp.type === 'select' && pubProp.select && pubProp.select.name) {
+    const val = String(pubProp.select.name).trim().toLowerCase();
+    return ['published', 'publish', 'public', 'live', '공개', '발행', '게시', '완료'].includes(val);
+  }
+
+  if (pubProp.type === 'status' && pubProp.status && pubProp.status.name) {
+    const val = String(pubProp.status.name).trim().toLowerCase();
+    return ['published', 'publish', 'public', 'live', '공개', '발행', '게시', '완료', 'done'].includes(val);
+  }
+
+  return true;
+}
+
+function mapPageToPostSummary(page) {
+  const props = (page && page.properties) || {};
+
+  let titleProp = findProperty(props, ['Title', 'title', '제목', '이름', 'Name', 'name']);
+  if (!titleProp) {
+    titleProp = Object.values(props).find((p) => p && p.type === 'title') || null;
+  }
+
+  const dateProp = findProperty(props, [
+    'Date',
+    'date',
+    '날짜',
+    '작성일',
+    '발행일',
+    'Published Date',
+    'Created'
+  ]);
+
+  const summaryProp = findProperty(props, [
+    'Summary',
+    'summary',
+    '요약',
+    '설명',
+    'Excerpt',
+    'Description',
+    'description'
+  ]);
+
+  const categoryProp = findProperty(props, [
+    'Category',
+    'category',
+    '카테고리',
+    '분류',
+    'Type',
+    'type',
+    'Tags',
+    'tags',
+    '태그'
+  ]);
+
+  const slugProp = findProperty(props, ['Slug', 'slug', '슬러그', 'ID', 'id']);
+  const coverProp = findProperty(props, ['Cover', 'cover', '커버', 'Thumbnail', 'thumbnail', '이미지']);
+  const linkProp = findProperty(props, ['Link', 'link', 'URL', 'url', '링크']);
+
+  const title = extractTitle(titleProp) || '제목 없음';
+  const date = extractDate(dateProp) || (page.created_time ? String(page.created_time).slice(0, 10) : '');
+  const summary = extractRichText(summaryProp);
+
+  let category = '';
+  if (categoryProp) {
+    if (categoryProp.type === 'multi_select') {
+      category = extractMultiSelect(categoryProp).join(', ');
+    } else if (categoryProp.type === 'select' || categoryProp.type === 'status') {
+      category = extractSelect(categoryProp);
+    } else {
+      category = extractRichText(categoryProp);
+    }
+  }
+
+  const slug = extractRichText(slugProp) || extractTitle(slugProp);
+  const externalUrl = extractUrl(linkProp);
+
+  let coverImage = extractUrl(coverProp);
+  if (!coverImage && page && page.cover) {
+    if (page.cover.type === 'external' && page.cover.external && page.cover.external.url) {
+      coverImage = page.cover.external.url;
+    } else if (page.cover.type === 'file' && page.cover.file && page.cover.file.url) {
+      coverImage = page.cover.file.url;
+    }
+  }
 
   return {
     id: page.id,
-    title: readTextProp(titleProp) || '제목 없음',
-    thinker: readTextProp(thinkerProp),
-    category: readTextProp(categoryProp) || '아티클',
-    tags: readMultiSelectProp(tagsProp),
-    description: readTextProp(descProp),
-    date: readDateProp(dateProp, page.created_time),
-    intro: readTextProp(introProp),
-    thumbnail: readFileOrUrlProp(thumbProp, page.cover),
-    bodyImage: '',
-    translation: readTextProp(translationProp),
-    blocks: []
+    slug,
+    title,
+    date,
+    category,
+    summary,
+    coverImage,
+    externalUrl
   };
 }
 
-async function fetchFirstBodyImage(pageId, token) {
-  try {
-    const url = new URL(`${NOTION_API_BASE}/blocks/${encodeURIComponent(pageId)}/children`);
-    url.searchParams.set('page_size', '50');
-    const res = await fetch(url.toString(), {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Notion-Version': NOTION_VERSION
+function blockRichTextToMarkdown(richTextArr) {
+  if (!Array.isArray(richTextArr) || richTextArr.length === 0) return '';
+
+  return richTextArr
+    .map((item) => {
+      if (!item) return '';
+      let text = typeof item.plain_text === 'string' ? item.plain_text : '';
+      if (!text) return '';
+
+      const ann = item.annotations || {};
+      if (ann.code) {
+        text = `\`${text.replace(/`/g, '\\`')}\``;
       }
-    });
-    if (!res.ok) return '';
-    const data = await res.json();
-    if (Array.isArray(data.results)) {
-      for (const b of data.results) {
-        if (b.type === 'image' && b.image) {
-          const imgUrl = b.image.type === 'external' ? b.image.external?.url : b.image.file?.url;
-          if (imgUrl) return imgUrl;
-        }
+      if (ann.bold) {
+        text = `**${text}**`;
       }
-    }
-  } catch (_e) {
-    // 본문 이미지 조회 실패 시 무시
-  }
-  return '';
+      if (ann.italic) {
+        text = `*${text}*`;
+      }
+      if (ann.strikethrough) {
+        text = `~~${text}~~`;
+      }
+      if (ann.underline) {
+        text = `<u>${text}</u>`;
+      }
+
+      const href = item.href || (item.text && item.text.link && item.text.link.url) || '';
+      if (href) {
+        text = `[${text}](${href})`;
+      }
+
+      return text;
+    })
+    .join('');
 }
 
-async function fetchPageBlocks(pageId, token) {
-  const blocks = [];
-  let cursor = null;
+function blocksToMarkdown(blocks) {
+  if (!Array.isArray(blocks) || blocks.length === 0) return '';
 
-  do {
-    const url = new URL(`${NOTION_API_BASE}/blocks/${encodeURIComponent(pageId)}/children`);
-    url.searchParams.set('page_size', '100');
-    if (cursor) url.searchParams.set('start_cursor', cursor);
+  const lines = [];
+  let numberedIndex = 0;
 
-    const res = await fetch(url.toString(), {
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Notion-Version': NOTION_VERSION
+  for (const block of blocks) {
+    if (!block || !block.type) continue;
+    const type = block.type;
+    const data = block[type] || {};
+
+    if (type !== 'numbered_list_item') {
+      numberedIndex = 0;
+    }
+
+    switch (type) {
+      case 'paragraph': {
+        const txt = blockRichTextToMarkdown(data.rich_text);
+        lines.push(txt);
+        lines.push('');
+        break;
       }
-    });
-
-    if (!res.ok) break;
-    const data = await res.json();
-    if (Array.isArray(data.results)) {
-      for (const b of data.results) {
-        const type = b.type;
-        const content = b[type] || {};
-        if (type === 'image') {
-          const imgUrl = content.type === 'external' ? content.external?.url : content.file?.url;
-          blocks.push({
-            type: 'image',
-            url: imgUrl || '',
-            caption: extractPlainText(content.caption)
-          });
-        } else if (type === 'divider') {
-          blocks.push({ type: 'divider' });
-        } else if (Array.isArray(content.rich_text)) {
-          blocks.push({
-            type,
-            text: extractPlainText(content.rich_text)
-          });
+      case 'heading_1': {
+        const txt = blockRichTextToMarkdown(data.rich_text);
+        lines.push(`# ${txt}`);
+        lines.push('');
+        break;
+      }
+      case 'heading_2': {
+        const txt = blockRichTextToMarkdown(data.rich_text);
+        lines.push(`## ${txt}`);
+        lines.push('');
+        break;
+      }
+      case 'heading_3': {
+        const txt = blockRichTextToMarkdown(data.rich_text);
+        lines.push(`### ${txt}`);
+        lines.push('');
+        break;
+      }
+      case 'bulleted_list_item': {
+        const txt = blockRichTextToMarkdown(data.rich_text);
+        lines.push(`- ${txt}`);
+        break;
+      }
+      case 'numbered_list_item': {
+        numberedIndex += 1;
+        const txt = blockRichTextToMarkdown(data.rich_text);
+        lines.push(`${numberedIndex}. ${txt}`);
+        break;
+      }
+      case 'to_do': {
+        const txt = blockRichTextToMarkdown(data.rich_text);
+        const checked = data.checked ? 'x' : ' ';
+        lines.push(`- [${checked}] ${txt}`);
+        break;
+      }
+      case 'quote': {
+        const txt = blockRichTextToMarkdown(data.rich_text);
+        const quoted = txt
+          .split('\n')
+          .map((l) => `> ${l}`)
+          .join('\n');
+        lines.push(quoted);
+        lines.push('');
+        break;
+      }
+      case 'callout': {
+        const txt = blockRichTextToMarkdown(data.rich_text);
+        const icon = data.icon && data.icon.type === 'emoji' && data.icon.emoji ? `${data.icon.emoji} ` : '';
+        const calloutLines = `${icon}${txt}`
+          .split('\n')
+          .map((l) => `> ${l}`)
+          .join('\n');
+        lines.push(calloutLines);
+        lines.push('');
+        break;
+      }
+      case 'code': {
+        const txt = extractPlainText(data.rich_text);
+        const lang = data.language && data.language !== 'plain text' ? data.language : '';
+        lines.push(`\`\`\`${lang}`);
+        lines.push(txt);
+        lines.push('\`\`\`');
+        lines.push('');
+        break;
+      }
+      case 'divider': {
+        lines.push('---');
+        lines.push('');
+        break;
+      }
+      case 'image': {
+        const caption = blockRichTextToMarkdown(data.caption) || '이미지';
+        let url = '';
+        if (data.type === 'external' && data.external && data.external.url) {
+          url = data.external.url;
+        } else if (data.type === 'file' && data.file && data.file.url) {
+          url = data.file.url;
         }
+        if (url) {
+          lines.push(`![${caption}](${url})`);
+          lines.push('');
+        }
+        break;
+      }
+      case 'bookmark':
+      case 'link_preview':
+      case 'embed': {
+        const url = data.url || '';
+        const caption = blockRichTextToMarkdown(data.caption) || url;
+        if (url) {
+          lines.push(`[${caption}](${url})`);
+          lines.push('');
+        }
+        break;
+      }
+      default: {
+        if (Array.isArray(data.rich_text)) {
+          const txt = blockRichTextToMarkdown(data.rich_text);
+          if (txt) {
+            lines.push(txt);
+            lines.push('');
+          }
+        }
+        break;
       }
     }
-    cursor = data.has_more ? data.next_cursor : null;
+  }
+
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function queryAllDatabasePages(databaseId, token) {
+  const results = [];
+  let cursor = undefined;
+
+  do {
+    const body = { page_size: 100 };
+    if (cursor) {
+      body.start_cursor = cursor;
+    }
+
+    const res = await fetch(`${NOTION_API_BASE}/databases/${encodeURIComponent(databaseId)}/query`, {
+      method: 'POST',
+      headers: notionHeaders(token),
+      body: JSON.stringify(body)
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error(`[functions/api/posts] Notion DB 쿼리 실패 (${res.status}):`, errText);
+      throw new Error(`Notion 데이터베이스 조회 실패 (${res.status})`);
+    }
+
+    const data = await res.json();
+    if (Array.isArray(data.results)) {
+      results.push(...data.results);
+    }
+    cursor = data.has_more && data.next_cursor ? data.next_cursor : undefined;
+  } while (cursor);
+
+  return results;
+}
+
+async function fetchAllBlockChildren(blockId, token) {
+  const blocks = [];
+  let cursor = undefined;
+
+  do {
+    const params = new URLSearchParams({ page_size: '100' });
+    if (cursor) {
+      params.set('start_cursor', cursor);
+    }
+
+    const res = await fetch(
+      `${NOTION_API_BASE}/blocks/${encodeURIComponent(blockId)}/children?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: notionHeaders(token)
+      }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error(`[functions/api/posts] Notion 블록 조회 실패 (${res.status}):`, errText);
+      throw new Error(`Notion 본문 블록 조회 실패 (${res.status})`);
+    }
+
+    const data = await res.json();
+    if (Array.isArray(data.results)) {
+      blocks.push(...data.results);
+    }
+    cursor = data.has_more && data.next_cursor ? data.next_cursor : undefined;
   } while (cursor);
 
   return blocks;
 }
 
-export async function onRequestGet(context) {
-  const { env, request } = context;
+async function handlePostsList(env) {
   const token = env.NOTION_TOKEN;
   const databaseId = env.NOTION_DATABASE_ID;
 
   if (!token || !databaseId) {
+    return {
+      status: 500,
+      body: { error: '서버 환경 변수가 설정되지 않았습니다.' }
+    };
+  }
+
+  const pages = await queryAllDatabasePages(databaseId, token);
+
+  const posts = pages
+    .filter((page) => page && page.object === 'page' && !page.archived && isPostPublished(page.properties))
+    .map(mapPageToPostSummary)
+    .sort((a, b) => {
+      if (!a.date && !b.date) return 0;
+      if (!a.date) return 1;
+      if (!b.date) return -1;
+      return b.date.localeCompare(a.date);
+    });
+
+  return {
+    status: 200,
+    body: { posts }
+  };
+}
+
+async function handlePostDetail(env, pageId) {
+  const token = env.NOTION_TOKEN;
+
+  if (!token) {
+    return {
+      status: 500,
+      body: { error: '서버 환경 변수가 설정되지 않았습니다.' }
+    };
+  }
+
+  if (!isValidNotionId(pageId)) {
+    return {
+      status: 400,
+      body: { error: '유효하지 않은 게시글 ID 형식입니다.' }
+    };
+  }
+
+  const normalizedId = pageId.trim();
+
+  const [pageRes, blocks] = await Promise.all([
+    fetch(`${NOTION_API_BASE}/pages/${encodeURIComponent(normalizedId)}`, {
+      method: 'GET',
+      headers: notionHeaders(token)
+    }),
+    fetchAllBlockChildren(normalizedId, token)
+  ]);
+
+  if (!pageRes.ok) {
+    const errText = await pageRes.text();
+    console.error(`[functions/api/posts?id=] Notion 페이지 조회 실패 (${pageRes.status}):`, errText);
+    return {
+      status: pageRes.status === 404 ? 404 : 502,
+      body: { error: pageRes.status === 404 ? '게시글을 찾을 수 없습니다.' : '게시글 조회에 실패했습니다.' }
+    };
+  }
+
+  const pageData = await pageRes.json();
+  if (!isPostPublished(pageData.properties)) {
+    return {
+      status: 404,
+      body: { error: '게시글을 찾을 수 없습니다.' }
+    };
+  }
+
+  const summary = mapPageToPostSummary(pageData);
+  const contentMarkdown = blocksToMarkdown(blocks);
+
+  return {
+    status: 200,
+    body: {
+      post: {
+        ...summary,
+        contentMarkdown
+      }
+    }
+  };
+}
+
+export async function onRequestGet(context) {
+  const { env, request, waitUntil } = context;
+
+  if (!env || !env.NOTION_TOKEN || !env.NOTION_DATABASE_ID) {
     return jsonResponse(
-      { error: 'Cloudflare 환경 변수(NOTION_TOKEN, NOTION_DATABASE_ID)가 설정되지 않았습니다.' },
-      500
+      { error: '서버 환경 변수가 설정되지 않았습니다.' },
+      500,
+      { 'Cache-Control': 'no-store' }
     );
   }
 
   const url = new URL(request.url);
-  const singlePostId = url.searchParams.get('id');
+  const postId = url.searchParams.get('id');
+  const trimmedPostId = postId ? postId.trim() : '';
+
+  if (trimmedPostId && !isValidNotionId(trimmedPostId)) {
+    return jsonResponse(
+      { error: '유효하지 않은 게시글 ID 형식입니다.' },
+      400,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
+  const cacheKeyUrl = trimmedPostId
+    ? `${url.origin}${url.pathname}?id=${encodeURIComponent(trimmedPostId)}`
+    : `${url.origin}${url.pathname}`;
+  const canonicalCacheKey = new Request(cacheKeyUrl, { method: 'GET' });
+  const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+
+  if (cache) {
+    try {
+      const cachedResponse = await cache.match(canonicalCacheKey);
+      if (cachedResponse) {
+        const headers = new Headers(cachedResponse.headers);
+        headers.set('X-Archive-Cache', 'HIT');
+        return new Response(cachedResponse.body, {
+          status: cachedResponse.status,
+          statusText: cachedResponse.statusText,
+          headers
+        });
+      }
+    } catch (_cacheReadErr) {}
+  }
 
   try {
-    // 1. 개별 글 상세 조회 (?id=...)
-    if (singlePostId) {
-      const pageRes = await fetch(`${NOTION_API_BASE}/pages/${encodeURIComponent(singlePostId)}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Notion-Version': NOTION_VERSION
-        }
-      });
+    const result = trimmedPostId
+      ? await handlePostDetail(env, trimmedPostId)
+      : await handlePostsList(env);
 
-      if (!pageRes.ok) {
-        return jsonResponse({ error: '노션 페이지를 찾을 수 없습니다.' }, pageRes.status);
-      }
-
-      const pageData = await pageRes.json();
-      const post = mapNotionPageToPost(pageData);
-      post.blocks = await fetchPageBlocks(singlePostId, token);
-      const firstImgBlock = post.blocks.find((b) => b.type === 'image' && b.url);
-      if (firstImgBlock) post.bodyImage = firstImgBlock.url;
-
-      return jsonResponse(
-        { post },
-        200,
-        { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' }
-      );
+    if (result.status !== 200) {
+      return jsonResponse(result.body, result.status, { 'Cache-Control': 'no-store' });
     }
 
-    // 2. 전체 데이터베이스 목록 조회
-    const queryRes = await fetch(`${NOTION_API_BASE}/databases/${encodeURIComponent(databaseId)}/query`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Notion-Version': NOTION_VERSION,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        page_size: 100
-      })
+    const responseToCache = jsonResponse(result.body, 200, {
+      'Cache-Control': `public, max-age=120, s-maxage=${CACHE_TTL_SECONDS}, stale-while-revalidate=1800`,
+      'X-Archive-Cache': 'MISS'
     });
 
-    if (!queryRes.ok) {
-      const errText = await queryRes.text();
-      throw new Error(`Notion 데이터베이스 조회 실패 (${queryRes.status}): ${errText}`);
+    if (cache) {
+      const putPromise = cache.put(canonicalCacheKey, responseToCache.clone()).catch(() => {});
+      if (typeof waitUntil === 'function') {
+        waitUntil(putPromise);
+      } else {
+        await putPromise;
+      }
     }
 
-    const queryData = await queryRes.json();
-    const rawPosts = (queryData.results || [])
-      .map(mapNotionPageToPost)
-      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-    // 각 노션 페이지 본문의 첫 번째 이미지를 병렬로 추출해 메인 카드용 bodyImage에 채움
-    const posts = await Promise.all(
-      rawPosts.map(async (post) => {
-        const firstBodyImg = await fetchFirstBodyImage(post.id, token);
-        return {
-          ...post,
-          bodyImage: firstBodyImg || post.thumbnail || ''
-        };
-      })
-    );
-
-    return jsonResponse(
-      { posts },
-      200,
-      { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' }
-    );
+    return responseToCache;
   } catch (error) {
     console.error('[functions/api/posts] Error:', error);
     return jsonResponse(
-      { error: error && error.message ? error.message : '노션 데이터를 불러오지 못했습니다.' },
-      500
+      { error: '공지/게시글 데이터를 불러오는 중 문제가 발생했습니다.' },
+      500,
+      { 'Cache-Control': 'no-store' }
     );
   }
 }
