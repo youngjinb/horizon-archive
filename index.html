@@ -1743,12 +1743,50 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    function openUnreleasedBookNotice(bookId) {
+      const existing = document.getElementById('unreleased-book-modal');
+      if (existing) existing.remove();
+
+      const modal = document.createElement('div');
+      modal.id = 'unreleased-book-modal';
+      modal.className = 'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]';
+      modal.onclick = (e) => {
+        if (e.target === modal) modal.remove();
+      };
+
+      modal.innerHTML = `
+        <div class="bg-[#F2EFE9] rounded-2xl max-w-md w-full p-6 shadow-2xl border border-stone-300 text-stone-900 space-y-4">
+          <div class="space-y-1.5">
+            <span class="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-stone-900/10 text-stone-900">DROP #${escapeHtml(String(bookId || ''))}</span>
+            <h3 class="font-serif-kr text-lg font-bold text-stone-900">출간 전 도서 안내</h3>
+            <p class="text-xs sm:text-sm text-stone-600 leading-relaxed">
+              해당 도서는 출간 전이거나 아직 공개되지 않은 상태입니다.
+            </p>
+          </div>
+          <div class="pt-3 border-t border-stone-200/90 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onclick="document.getElementById('unreleased-book-modal')?.remove()"
+              class="px-4 py-2 rounded-xl text-xs font-semibold bg-stone-900 text-white hover:bg-stone-800 cursor-pointer"
+            >
+              확인
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(modal);
+    }
+
     function navigateToBook(bookId, sectionId = null) {
+      const book = archiveBooks.find((b) => b.id === bookId);
+      if (!book) {
+        openUnreleasedBookNotice(bookId);
+        return;
+      }
       destroyStPageFlip();
       state.pdfFlipPageIndex = 0;
       state.pdfFlipZoom = 1;
-      const book = archiveBooks.find((b) => b.id === bookId) || archiveBooks[0];
-      if (!book) return;
 
       state.view = 'detail';
       state.selectedBookId = book.id;
@@ -4753,6 +4791,37 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
       return normalized;
     }
 
+    function isBookPublishedFlag(rawBook) {
+      if (!rawBook || typeof rawBook !== 'object') return true;
+      const fields = rawBook.fields && typeof rawBook.fields === 'object' ? rawBook.fields : {};
+      const candidates = [
+        rawBook.published,
+        rawBook.Published,
+        rawBook['공개'],
+        rawBook['발행'],
+        rawBook['게시'],
+        fields.published,
+        fields.Published,
+        fields['공개'],
+        fields['발행'],
+        fields['게시']
+      ];
+      const pubVal = candidates.find((v) => v !== undefined && v !== null);
+      if (pubVal === undefined || pubVal === null) return true;
+      if (typeof pubVal === 'boolean') return pubVal;
+      if (typeof pubVal === 'number') return pubVal !== 0;
+      if (typeof pubVal === 'string') {
+        const s = pubVal.trim().toLowerCase();
+        if (['false', '0', 'no', 'n', 'off', 'draft', '비공개', '미공개', '숨김', '대기'].includes(s)) {
+          return false;
+        }
+        if (['true', '1', 'yes', 'y', 'on', 'published', 'publish', 'public', 'live', '공개', '발행', '게시'].includes(s)) {
+          return true;
+        }
+      }
+      return Boolean(pubVal);
+    }
+
     function bookHasAnyMaterials(book) {
       if (!book || !Array.isArray(book.chapters)) return false;
       return book.chapters.some((ch) =>
@@ -4771,7 +4840,8 @@ function renderMaterialItem(mat, bookId, sectionId, matIdx, bookTheme = BOOK_THE
 
         const payload = await res.json();
         if (payload && Array.isArray(payload.books) && payload.books.length > 0) {
-          const normalizedBooks = payload.books.map((raw) => {
+          const publishedRawBooks = payload.books.filter((raw) => isBookPublishedFlag(raw));
+          const normalizedBooks = publishedRawBooks.map((raw) => {
             const norm = normalizeRemoteBook(raw);
             const fallbackBook = DEFAULT_ARCHIVE_DATA.find(
               (d) => d.id === norm.id || d.title === norm.title
