@@ -1,5 +1,5 @@
 /**
- * 호라이즌프레스 독자 자료실 — Cloudflare Pages Functions용 Airtable 보안 API 중계 함수
+ * 호라이즌프레스 독자 자료실 — Cloudflare Pages Functions용 Airtable + KV 중계 함수
  */
 
 const AIRTABLE_API_BASE = 'https://api.airtable.com/v0';
@@ -10,7 +10,9 @@ const TABLE_MATERIALS = 'Materials';
 const TABLE_ERRATA = 'Errata';
 const TABLE_NOTICE = 'Notice';
 
-const CACHE_TTL_SECONDS = 600; // 10분 캐싱으로 무료 플랜 API 호출량 절감
+const KV_PAYLOAD_KEY = 'archive_payload_v1';
+const KV_META_KEY = 'archive_meta_v1';
+const MIN_REFRESH_INTERVAL_MS = 10 * 60 * 1000; // 자동 갱신 최소 간격: 10분(600초)
 
 async function fetchAllRecords(baseId, token, tableName, sortField = 'order') {
   const records = [];
@@ -420,8 +422,62 @@ async function buildArchivePayload(env) {
   };
 }
 
+function isAuthorizedRefresh(request, env, url) {
+  const secret = env && env.ARCHIVE_REFRESH_SECRET ? String(env.ARCHIVE_REFRESH_SECRET).trim() : '';
+  if (!secret) return false;
+
+  const queryKey = String(url.searchParams.get('key') || '').trim();
+  const headerKey = String(request.headers.get('X-Refresh-Key') || '').trim();
+  const authHeader = String(request.headers.get('Authorization') || '').trim();
+  const bearerKey = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+
+  return queryKey === secret || headerKey === secret || bearerKey === secret;
+}
+
+async function syncArchiveToKv(env, force = false) {
+  const kv = env && env.ARCHIVE_KV ? env.ARCHIVE_KV : null;
+  const now = Date.now();
+
+  if (kv && !force) {
+    try {
+      const metaRaw = await kv.get(KV_META_KEY, 'json');
+      const lastUpdated = metaRaw && typeof metaRaw.updatedAt === 'number' ? metaRaw.updatedAt : 0;
+      if (lastUpdated > 0 && now - lastUpdated < MIN_REFRESH_INTERVAL_MS) {
+        const remainSec = Math.ceil((MIN_REFRESH_INTERVAL_MS - (now - lastUpdated)) / 1000);
+        return {
+          refreshed: false,
+          throttled: true,
+          remainingSeconds: remainSec,
+          updatedAt: lastUpdated
+        };
+      }
+    } catch (_me) {}
+  }
+
+  const built = await buildArchivePayload(env);
+  if (built.status !== 200) {
+    throw new Error((built.body && built.body.error) || 'Airtable 데이터 생성 실패');
+  }
+
+  if (kv) {
+    await Promise.all([
+      kv.put(KV_PAYLOAD_KEY, JSON.stringify(built.body)),
+      kv.put(KV_META_KEY, JSON.stringify({ updatedAt: now }))
+    ]);
+  }
+
+  return {
+    refreshed: true,
+    throttled: false,
+    updatedAt: now,
+    payload: built.body
+  };
+}
+
 export async function onRequestGet(context) {
-  const { env, request, waitUntil } = context;
+  const { env, request } = context;
 
   if (!env || !env.AIRTABLE_TOKEN || !env.AIRTABLE_BASE_ID) {
     return jsonResponse(
@@ -431,52 +487,111 @@ export async function onRequestGet(context) {
     );
   }
 
-  const originUrl = new URL(request.url);
-  const canonicalCacheKey = new Request(`${originUrl.origin}${originUrl.pathname}`, {
-    method: 'GET'
-  });
-  const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  const url = new URL(request.url);
+  const isRefreshRequest = url.searchParams.has('refresh');
+  const isForceRefresh = url.searchParams.get('force') === '1';
 
-  if (cache) {
+  // 자동화 웹훅 / 갱신 요청 처리 (비밀 키 검증 + 10분 쿨다운 적용)
+  if (isRefreshRequest) {
+    if (!isAuthorizedRefresh(request, env, url)) {
+      return jsonResponse({ error: '갱신 권한이 없습니다.' }, 401, { 'Cache-Control': 'no-store' });
+    }
+
     try {
-      const cachedResponse = await cache.match(canonicalCacheKey);
-      if (cachedResponse) {
-        const headers = new Headers(cachedResponse.headers);
-        headers.set('X-Archive-Cache', 'HIT');
-        return new Response(cachedResponse.body, {
-          status: cachedResponse.status,
-          statusText: cachedResponse.statusText,
-          headers
-        });
-      }
-    } catch (_cacheReadErr) {}
+      const syncResult = await syncArchiveToKv(env, isForceRefresh);
+      return jsonResponse(
+        {
+          ok: true,
+          refreshed: syncResult.refreshed,
+          throttled: syncResult.throttled,
+          remainingSeconds: syncResult.remainingSeconds || 0,
+          updatedAt: syncResult.updatedAt
+        },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
+    } catch (error) {
+      console.error('[functions/api/archive] Refresh error:', error);
+      return jsonResponse(
+        { error: '아카이브 갱신 중 문제가 발생했습니다.' },
+        500,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
   }
 
-  try {
-    const result = await buildArchivePayload(env);
-    if (result.status !== 200) {
-      return jsonResponse(result.body, result.status, { 'Cache-Control': 'no-store' });
-    }
+  const kv = env.ARCHIVE_KV || null;
 
-    const responseToCache = jsonResponse(result.body, 200, {
-      'Cache-Control': `public, max-age=120, s-maxage=${CACHE_TTL_SECONDS}, stale-while-revalidate=1800`,
-      'X-Archive-Cache': 'MISS'
-    });
-
-    if (cache) {
-      const putPromise = cache.put(canonicalCacheKey, responseToCache.clone()).catch(() => {});
-      if (typeof waitUntil === 'function') {
-        waitUntil(putPromise);
-      } else {
-        await putPromise;
+  // 1) 평소 조회: KV에 저장된 데이터가 있으면 Airtable 호출 없이 즉시 반환
+  if (kv) {
+    try {
+      const cachedPayload = await kv.get(KV_PAYLOAD_KEY, 'json');
+      if (cachedPayload && Array.isArray(cachedPayload.books)) {
+        return jsonResponse(cachedPayload, 200, {
+          'Cache-Control': 'public, max-age=120, s-maxage=300, stale-while-revalidate=1800',
+          'X-Archive-Source': 'KV-HIT'
+        });
       }
+    } catch (_kvReadErr) {}
+  }
+
+  // 2) KV가 비어 있을 때(최초 1회 등): Airtable 조회 후 KV에 저장
+  try {
+    const built = await buildArchivePayload(env);
+    if (built.status !== 200) {
+      return jsonResponse(built.body, built.status, { 'Cache-Control': 'no-store' });
     }
 
-    return responseToCache;
+    if (kv) {
+      try {
+        await Promise.all([
+          kv.put(KV_PAYLOAD_KEY, JSON.stringify(built.body)),
+          kv.put(KV_META_KEY, JSON.stringify({ updatedAt: Date.now() }))
+        ]);
+      } catch (_kvWriteErr) {}
+    }
+
+    return jsonResponse(built.body, 200, {
+      'Cache-Control': 'public, max-age=120, s-maxage=300, stale-while-revalidate=1800',
+      'X-Archive-Source': 'AIRTABLE-INIT'
+    });
   } catch (error) {
     console.error('[functions/api/archive] Error:', error);
     return jsonResponse(
       { error: '데이터를 불러오는 중 문제가 발생했습니다.' },
+      500,
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+}
+
+export async function onRequestPost(context) {
+  const { env, request } = context;
+  const url = new URL(request.url);
+
+  if (!isAuthorizedRefresh(request, env, url)) {
+    return jsonResponse({ error: '갱신 권한이 없습니다.' }, 401, { 'Cache-Control': 'no-store' });
+  }
+
+  const isForceRefresh = url.searchParams.get('force') === '1';
+
+  try {
+    const syncResult = await syncArchiveToKv(env, isForceRefresh);
+    return jsonResponse(
+      {
+        ok: true,
+        refreshed: syncResult.refreshed,
+        throttled: syncResult.throttled,
+        remainingSeconds: syncResult.remainingSeconds || 0,
+        updatedAt: syncResult.updatedAt
+      },
+      200,
+      { 'Cache-Control': 'no-store' }
+    );
+  } catch (error) {
+    console.error('[functions/api/archive] POST refresh error:', error);
+    return jsonResponse(
+      { error: '아카이브 갱신 중 문제가 발생했습니다.' },
       500,
       { 'Cache-Control': 'no-store' }
     );
