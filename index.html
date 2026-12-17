@@ -1490,7 +1490,6 @@
           const mdLines = String(fallbackText).replace(/\r\n/g, '\n').split('\n');
           const formatMdInline = (raw) => {
             let s = escapeHtml(raw);
-            // ![alt](url)
             s = s.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, (_m, alt, imgUrl) => {
               const safeImg = sanitizeUrl(imgUrl, '');
               if (!safeImg) return '';
@@ -1498,22 +1497,14 @@
               const safeAlt = escapeHtml(alt || '본문 이미지');
               return `<span class="block my-4"><img src="${escapeHtml(safeImg)}" alt="${safeAlt}" loading="lazy" onclick="openImageLightbox('${encUrl}', '${safeAlt}')" class="max-w-full max-h-[360px] w-auto h-auto rounded-xl border border-stone-200/90 object-contain cursor-zoom-in transition-opacity hover:opacity-95" onerror="this.style.display='none';" /></span>`;
             });
-            // [text](url)
             s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, lbl, url) => {
               const safe = escapeHtml(sanitizeUrl(url, '#'));
               return `<a href="${safe}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 text-stone-900 hover:text-stone-700">${lbl}</a>`;
             });
-            // **bold**
             s = s.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-stone-900">$1</strong>');
-            // *italic*
-            s = s.replace(/(^|[\s(])\*([^*
-]+?)\*(?=[\s).,!?:;]|$)/g, '$1<em class="italic">$2</em>');
-            // ~~strike~~
+            s = s.replace(/(^|[\s(])\*([^\n*]+?)\*(?=[\s).,!?:;]|$)/g, '$1<em class="italic">$2</em>');
             s = s.replace(/~~(.+?)~~/g, '<del class="line-through text-stone-500">$1</del>');
-            // `code`
-            s = s.replace(/`([^`
-]+?)`/g, '<code class="px-1 py-0.5 rounded bg-stone-100 text-[0.9em] text-stone-800">$1</code>');
-            // <u>underline</u>
+            s = s.replace(/`([^\n`]+?)`/g, '<code class="px-1 py-0.5 rounded bg-stone-100 text-[0.9em] text-stone-800">$1</code>');
             s = s.replace(/&lt;u&gt;(.+?)&lt;\/u&gt;/g, '<u>$1</u>');
             return s;
           };
