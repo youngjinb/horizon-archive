@@ -1281,6 +1281,8 @@
         '';
 
       const content =
+        extractPlainText(raw.contentMarkdown) ||
+        extractPlainText(fields.contentMarkdown) ||
         extractPlainText(raw.content) ||
         extractPlainText(raw.body) ||
         extractPlainText(raw.translation) ||
@@ -1525,10 +1527,15 @@
           const normalized = normalizeGeneralfoxNotionItem(rawPost, 0);
           if (normalized) {
             const blocks = Array.isArray(rawPost && rawPost.blocks) ? rawPost.blocks : [];
+            const markdownBody =
+              typeof (rawPost && rawPost.contentMarkdown) === 'string'
+                ? rawPost.contentMarkdown.trim()
+                : '';
             const bodyImage = extractCoverImageUrl(rawPost && (rawPost.bodyImage || rawPost.thumbnail || ''));
             const detailedItem = {
               ...normalized,
               id: String(normalized.id || itemId),
+              content: markdownBody || normalized.content || '',
               blocks,
               bodyImage
             };
