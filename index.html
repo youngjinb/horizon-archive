@@ -1487,7 +1487,107 @@
           }
         }
         if (fallbackText) {
-          parts.push(`<p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] whitespace-pre-line">${escapeHtml(fallbackText)}</p>`);
+          const mdLines = String(fallbackText).replace(/\r\n/g, '\n').split('\n');
+          const formatMdInline = (raw) => {
+            let s = escapeHtml(raw);
+            // ![alt](url)
+            s = s.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, (_m, alt, imgUrl) => {
+              const safeImg = sanitizeUrl(imgUrl, '');
+              if (!safeImg) return '';
+              const encUrl = encodeURIComponent(safeImg);
+              const safeAlt = escapeHtml(alt || '본문 이미지');
+              return `<span class="block my-4"><img src="${escapeHtml(safeImg)}" alt="${safeAlt}" loading="lazy" onclick="openImageLightbox('${encUrl}', '${safeAlt}')" class="max-w-full max-h-[360px] w-auto h-auto rounded-xl border border-stone-200/90 object-contain cursor-zoom-in transition-opacity hover:opacity-95" onerror="this.style.display='none';" /></span>`;
+            });
+            // [text](url)
+            s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, lbl, url) => {
+              const safe = escapeHtml(sanitizeUrl(url, '#'));
+              return `<a href="${safe}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2 text-stone-900 hover:text-stone-700">${lbl}</a>`;
+            });
+            // **bold**
+            s = s.replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-stone-900">$1</strong>');
+            // *italic*
+            s = s.replace(/(^|[\s(])\*([^*
+]+?)\*(?=[\s).,!?:;]|$)/g, '$1<em class="italic">$2</em>');
+            // ~~strike~~
+            s = s.replace(/~~(.+?)~~/g, '<del class="line-through text-stone-500">$1</del>');
+            // `code`
+            s = s.replace(/`([^`
+]+?)`/g, '<code class="px-1 py-0.5 rounded bg-stone-100 text-[0.9em] text-stone-800">$1</code>');
+            // <u>underline</u>
+            s = s.replace(/&lt;u&gt;(.+?)&lt;\/u&gt;/g, '<u>$1</u>');
+            return s;
+          };
+
+          let mdPara = [];
+          const flushMdPara = () => {
+            if (mdPara.length === 0) return;
+            parts.push(`<p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] whitespace-pre-line">${mdPara.map(formatMdInline).join('<br />')}</p>`);
+            mdPara = [];
+          };
+
+          for (const rawLine of mdLines) {
+            const line = rawLine.trim();
+            if (!line) {
+              flushMdPara();
+              continue;
+            }
+            if (/^---+$/.test(line)) {
+              flushMdPara();
+              parts.push('<hr class="my-6 border-stone-200" />');
+              continue;
+            }
+            const imgOnlyMatch = line.match(/^!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)$/);
+            if (imgOnlyMatch) {
+              flushMdPara();
+              const safeImg = sanitizeUrl(imgOnlyMatch[2], '');
+              if (safeImg) {
+                const encUrl = encodeURIComponent(safeImg);
+                const cap = imgOnlyMatch[1] ? String(imgOnlyMatch[1]).trim() : '';
+                parts.push(`
+                  <div class="my-4 space-y-2">
+                    <img
+                      src="${escapeHtml(safeImg)}"
+                      alt="${escapeHtml(cap || '본문 이미지')}"
+                      loading="lazy"
+                      onclick="openImageLightbox('${encUrl}', '${escapeHtml(cap || '본문 이미지')}')"
+                      class="max-w-full max-h-[360px] w-auto h-auto rounded-xl border border-stone-200/90 object-contain cursor-zoom-in transition-opacity hover:opacity-95"
+                      onerror="this.parentElement.style.display='none';"
+                    />
+                    ${cap && cap !== '이미지' ? `<p class="text-xs text-stone-500">${escapeHtml(cap)}</p>` : ''}
+                  </div>
+                `);
+              }
+              continue;
+            }
+            const h1 = line.match(/^#\s+(.*)$/);
+            const h2 = line.match(/^##\s+(.*)$/);
+            const h3 = line.match(/^###\s+(.*)$/);
+            const qt = line.match(/^>\s?(.*)$/);
+            const bl = line.match(/^[-*]\s+(.*)$/);
+            const nl = line.match(/^(\d+)\.\s+(.*)$/);
+            if (h1) {
+              flushMdPara();
+              parts.push(`<h4 class="font-serif-kr text-lg sm:text-xl font-bold text-stone-900 mt-6 mb-2">${formatMdInline(h1[1])}</h4>`);
+            } else if (h2) {
+              flushMdPara();
+              parts.push(`<h5 class="font-serif-kr text-base sm:text-lg font-bold text-stone-900 mt-5 mb-2">${formatMdInline(h2[1])}</h5>`);
+            } else if (h3) {
+              flushMdPara();
+              parts.push(`<h6 class="font-serif-kr text-base font-bold text-stone-900 mt-4 mb-1.5">${formatMdInline(h3[1])}</h6>`);
+            } else if (qt) {
+              flushMdPara();
+              parts.push(`<blockquote class="my-4 pl-4 pr-4 py-3 rounded-xl bg-[#F2EFE9]/80 border-l-4 border-stone-900 font-serif-kr text-sm text-stone-800 whitespace-pre-line">${formatMdInline(qt[1])}</blockquote>`);
+            } else if (bl) {
+              flushMdPara();
+              parts.push(`<p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] pl-4 whitespace-pre-line">• ${formatMdInline(bl[1])}</p>`);
+            } else if (nl) {
+              flushMdPara();
+              parts.push(`<p class="font-serif-kr text-sm sm:text-[15px] text-stone-800 leading-[1.95] pl-4 whitespace-pre-line">${escapeHtml(nl[1])}. ${formatMdInline(nl[2])}</p>`);
+            } else {
+              mdPara.push(line);
+            }
+          }
+          flushMdPara();
         }
       }
 
