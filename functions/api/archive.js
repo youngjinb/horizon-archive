@@ -14,6 +14,106 @@ const KV_PAYLOAD_KEY = 'archive_payload_v1';
 const KV_META_KEY = 'archive_meta_v1';
 const MIN_REFRESH_INTERVAL_MS = 10 * 60 * 1000; // 자동 갱신 최소 간격: 10분(600초)
 
+const R2_PUBLIC_BASE = 'https://assets.horizonpress.kr';
+const R2_BUCKET_BINDING = 'ASSETS_BUCKET';
+
+function guessExtAndContentType(url, contentTypeHeader = '') {
+  const ct = String(contentTypeHeader || '').split(';')[0].trim().toLowerCase();
+  const ctMap = {
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'image/svg+xml': 'svg',
+    'application/pdf': 'pdf'
+  };
+  if (ctMap[ct]) return { ext: ctMap[ct], contentType: ct };
+
+  try {
+    const pathname = new URL(url).pathname.toLowerCase();
+    const m = pathname.match(/\.(jpe?g|png|webp|gif|svg|pdf)$/);
+    if (m) {
+      const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
+      const revMap = {
+        jpg: 'image/jpeg',
+        png: 'image/png',
+        webp: 'image/webp',
+        gif: 'image/gif',
+        svg: 'image/svg+xml',
+        pdf: 'application/pdf'
+      };
+      return { ext, contentType: revMap[ext] || 'application/octet-stream' };
+    }
+  } catch (_e) {}
+
+  return { ext: 'bin', contentType: ct || 'application/octet-stream' };
+}
+
+async function sha256Hex(input) {
+  const data = new TextEncoder().encode(String(input));
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function mirrorUrlToR2(env, sourceUrl, prefix = 'airtable', cacheMap = null) {
+  const rawUrl = String(sourceUrl || '').trim();
+  if (!rawUrl) return '';
+  if (rawUrl.startsWith(`${R2_PUBLIC_BASE}/`)) return rawUrl;
+
+  const bucket = env && env[R2_BUCKET_BINDING] ? env[R2_BUCKET_BINDING] : null;
+  if (!bucket) return rawUrl;
+
+  if (cacheMap && cacheMap.has(rawUrl)) {
+    return cacheMap.get(rawUrl);
+  }
+
+  try {
+    const hash = await sha256Hex(rawUrl);
+    const keyBase = `${prefix}/${hash.slice(0, 24)}`;
+
+    // 이미 확장자를 알 수 있는 경우 head 체크로 중복 업로드 방지
+    const preGuess = guessExtAndContentType(rawUrl);
+    if (preGuess.ext !== 'bin') {
+      const keyWithExt = `${keyBase}.${preGuess.ext}`;
+      const existingHead = await bucket.head(keyWithExt);
+      if (existingHead) {
+        const publicUrl = `${R2_PUBLIC_BASE}/${keyWithExt}`;
+        if (cacheMap) cacheMap.set(rawUrl, publicUrl);
+        return publicUrl;
+      }
+    }
+
+    const res = await fetch(rawUrl);
+    if (!res.ok) {
+      if (cacheMap) cacheMap.set(rawUrl, rawUrl);
+      return rawUrl;
+    }
+
+    const arrayBuf = await res.arrayBuffer();
+    const { ext, contentType } = guessExtAndContentType(rawUrl, res.headers.get('content-type') || '');
+    const objectKey = `${keyBase}.${ext}`;
+
+    await bucket.put(objectKey, arrayBuf, {
+      httpMetadata: {
+        contentType,
+        cacheControl: 'public, max-age=31536000, immutable'
+      }
+    });
+
+    const publicUrl = `${R2_PUBLIC_BASE}/${objectKey}`;
+    if (cacheMap) cacheMap.set(rawUrl, publicUrl);
+    return publicUrl;
+  } catch (err) {
+    console.error('[functions/api/archive] R2 mirror error:', err && err.message ? err.message : err);
+    if (cacheMap) cacheMap.set(rawUrl, rawUrl);
+    return rawUrl;
+  }
+}
+
+
 async function fetchAllRecords(baseId, token, tableName, sortField = 'order') {
   const records = [];
   let offset = null;
@@ -165,6 +265,8 @@ async function buildArchivePayload(env) {
     };
   }
 
+  const r2Cache = new Map();
+
   const [bookRecords, sectionRecords, materialRecords, errataRecords, noticeRecords] = await Promise.all([
     fetchAllRecords(baseId, token, TABLE_BOOKS, 'order'),
     fetchAllRecords(baseId, token, TABLE_SECTIONS, 'order'),
@@ -314,6 +416,14 @@ async function buildArchivePayload(env) {
     const attachmentUrl = normalizeAttachmentUrl(f.attachment);
     const rawImages = f.images || f.Images || f.image || f.imageUrl || null;
 
+    const rawImageList = normalizeImagesField(rawImages);
+    const mirroredImages = await Promise.all(
+      rawImageList.map((u) => mirrorUrlToR2(env, u, 'airtable/materials', r2Cache))
+    );
+    const mirroredAttachmentUrl = attachmentUrl
+      ? await mirrorUrlToR2(env, attachmentUrl, 'airtable/attachments', r2Cache)
+      : '';
+
     const materialObj = {
       type: f.type || 'quote',
       page: f.page || '',
@@ -322,7 +432,7 @@ async function buildArchivePayload(env) {
       description: f.description || '',
       quoteText: f.quoteText || '',
       chartData: parseChartJson(f.chartJson),
-      images: normalizeImagesField(rawImages),
+      images: mirroredImages,
       youtubeUrl:
         f.youtubeUrl ||
         f.youtube_url ||
@@ -333,7 +443,7 @@ async function buildArchivePayload(env) {
         f.embed_url ||
         '',
       youtubeId: f.youtubeId || f.youtube_id || '',
-      externalUrl: f.externalUrl || attachmentUrl || ''
+      externalUrl: f.externalUrl || mirroredAttachmentUrl || ''
     };
 
     for (const secRecId of linkedSections) {
@@ -364,18 +474,25 @@ async function buildArchivePayload(env) {
     }
   }
 
-  const archive = bookRecords
-    .filter((rec) => {
+  const publishedBookRecords = bookRecords.filter((rec) => {
+    const f = rec.fields || {};
+    return f.published === true || f.Published === true;
+  });
+
+  const archive = await Promise.all(
+    publishedBookRecords.map(async (rec) => {
       const f = rec.fields || {};
-      return f.published === true || f.Published === true;
-    })
-    .map((rec) => {
-      const f = rec.fields || {};
-      const coverUrl = normalizeAttachmentUrl(f.coverImage);
+      const rawCoverUrl = normalizeAttachmentUrl(f.coverImage);
+      const coverUrl = rawCoverUrl
+        ? await mirrorUrlToR2(env, rawCoverUrl, 'airtable/covers', r2Cache)
+        : '';
       const rawPreviewPdf = f.previewPdfUrl || f.preview_pdf_url || f.PreviewPdfUrl || '';
-      const previewPdfUrl = Array.isArray(rawPreviewPdf)
+      const rawPreviewPdfUrl = Array.isArray(rawPreviewPdf)
         ? normalizeAttachmentUrl(rawPreviewPdf)
         : String(rawPreviewPdf || '').trim();
+      const previewPdfUrl = rawPreviewPdfUrl
+        ? await mirrorUrlToR2(env, rawPreviewPdfUrl, 'airtable/pdfs', r2Cache)
+        : '';
       const bookSections = sectionsByBookRecordId.get(rec.id) || [];
 
       const chaptersMap = new Map();
@@ -414,7 +531,8 @@ async function buildArchivePayload(env) {
         errata: errataByBookRecordId.get(rec.id) || [],
         chapters: Array.from(chaptersMap.values())
       };
-    });
+    })
+  );
 
   return {
     status: 200,
