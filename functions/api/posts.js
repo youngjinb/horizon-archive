@@ -10,6 +10,148 @@ const NOTION_API_BASE = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
 const CACHE_TTL_SECONDS = 600; // 10분 캐싱으로 API 호출량 절감
 
+const R2_PUBLIC_BASE = 'https://assets.horizonpress.kr';
+const R2_BUCKET_BINDING = 'ASSETS_BUCKET';
+
+function guessImageExtAndContentType(url, contentTypeHeader = '') {
+  const ct = String(contentTypeHeader || '').split(';')[0].trim().toLowerCase();
+  const ctMap = {
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+    'image/svg+xml': 'svg',
+    'image/avif': 'avif'
+  };
+  if (ctMap[ct]) return { ext: ctMap[ct], contentType: ct };
+
+  try {
+    const pathname = new URL(url).pathname.toLowerCase();
+    const m = pathname.match(/\.(jpe?g|png|webp|gif|svg|avif)$/);
+    if (m) {
+      const ext = m[1] === 'jpeg' ? 'jpg' : m[1];
+      const revMap = {
+        jpg: 'image/jpeg',
+        png: 'image/png',
+        webp: 'image/webp',
+        gif: 'image/gif',
+        svg: 'image/svg+xml',
+        avif: 'image/avif'
+      };
+      return { ext, contentType: revMap[ext] || 'application/octet-stream' };
+    }
+  } catch (_e) {}
+
+  return { ext: 'bin', contentType: ct || 'application/octet-stream' };
+}
+
+function canonicalNotionAssetKey(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.toLowerCase();
+    const path = u.pathname.replace(/^\/+/, '');
+    if (
+      host.endsWith('.amazonaws.com') ||
+      host === 's3.amazonaws.com' ||
+      host.endsWith('notion.so') ||
+      host.endsWith('notion-static.com')
+    ) {
+      return `${host}/${path}`;
+    }
+    return `${host}/${path}`;
+  } catch (_e) {
+    return trimmed.split('?')[0];
+  }
+}
+
+async function sha256Hex(input) {
+  const data = new TextEncoder().encode(String(input));
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function mirrorNotionUrlToR2(env, sourceUrl, cacheMap = null, stats = null) {
+  const rawUrl = String(sourceUrl || '').trim();
+  if (!rawUrl) return '';
+  if (rawUrl.startsWith(`${R2_PUBLIC_BASE}/`)) return rawUrl;
+
+  if (stats) stats.attempted += 1;
+
+  const bucket = env && env[R2_BUCKET_BINDING] ? env[R2_BUCKET_BINDING] : null;
+  if (!bucket) {
+    if (stats) {
+      stats.skipped += 1;
+      if (!stats.sampleError) stats.sampleError = 'MISSING_BUCKET_BINDING';
+    }
+    return rawUrl;
+  }
+
+  const canonicalKey = canonicalNotionAssetKey(rawUrl);
+  if (cacheMap && cacheMap.has(canonicalKey)) {
+    return cacheMap.get(canonicalKey);
+  }
+
+  try {
+    const hash = await sha256Hex(canonicalKey);
+    const keyBase = `notion/${hash.slice(0, 24)}`;
+
+    const preGuess = guessImageExtAndContentType(rawUrl);
+    if (preGuess.ext !== 'bin') {
+      const keyWithExt = `${keyBase}.${preGuess.ext}`;
+      const existingHead = await bucket.head(keyWithExt);
+      if (existingHead) {
+        const publicUrl = `${R2_PUBLIC_BASE}/${keyWithExt}`;
+        if (cacheMap) cacheMap.set(canonicalKey, publicUrl);
+        if (stats) stats.existed += 1;
+        return publicUrl;
+      }
+    }
+
+    const res = await fetch(rawUrl);
+    if (!res.ok) {
+      if (stats) {
+        stats.failed += 1;
+        if (!stats.sampleError) stats.sampleError = `FETCH_${res.status}`;
+      }
+      if (cacheMap) cacheMap.set(canonicalKey, rawUrl);
+      return rawUrl;
+    }
+
+    const arrayBuf = await res.arrayBuffer();
+    const { ext, contentType } = guessImageExtAndContentType(
+      rawUrl,
+      res.headers.get('content-type') || ''
+    );
+    const objectKey = `${keyBase}.${ext}`;
+
+    await bucket.put(objectKey, arrayBuf, {
+      httpMetadata: {
+        contentType,
+        cacheControl: 'public, max-age=31536000, immutable'
+      }
+    });
+
+    const publicUrl = `${R2_PUBLIC_BASE}/${objectKey}`;
+    if (cacheMap) cacheMap.set(canonicalKey, publicUrl);
+    if (stats) stats.uploaded += 1;
+    return publicUrl;
+  } catch (err) {
+    const msg = err && err.message ? err.message : String(err);
+    console.error('[functions/api/posts] R2 mirror error:', msg);
+    if (stats) {
+      stats.failed += 1;
+      if (!stats.sampleError) stats.sampleError = msg;
+    }
+    if (cacheMap) cacheMap.set(canonicalKey, rawUrl);
+    return rawUrl;
+  }
+}
+
 function isValidNotionId(rawId) {
   if (typeof rawId !== 'string') return false;
   const trimmed = rawId.trim();
@@ -180,7 +322,7 @@ function isPostPublished(properties) {
   return true;
 }
 
-function mapPageToPostSummary(page) {
+async function mapPageToPostSummary(page, env = null, r2Cache = null, r2Stats = null) {
   const props = (page && page.properties) || {};
 
   let titleProp = findProperty(props, ['Title', 'title', '제목', '이름', 'Name', 'name']);
@@ -251,6 +393,10 @@ function mapPageToPostSummary(page) {
     }
   }
 
+  const mirroredCoverImage = coverImage
+    ? await mirrorNotionUrlToR2(env, coverImage, r2Cache, r2Stats)
+    : '';
+
   return {
     id: page.id,
     slug,
@@ -258,7 +404,7 @@ function mapPageToPostSummary(page) {
     date,
     category,
     summary,
-    coverImage,
+    coverImage: mirroredCoverImage,
     externalUrl
   };
 }
@@ -299,7 +445,7 @@ function blockRichTextToMarkdown(richTextArr) {
     .join('');
 }
 
-function blocksToMarkdown(blocks) {
+async function blocksToMarkdown(blocks, env = null, r2Cache = null, r2Stats = null) {
   if (!Array.isArray(blocks) || blocks.length === 0) return '';
 
   const lines = [];
@@ -400,7 +546,8 @@ function blocksToMarkdown(blocks) {
           url = data.file.url;
         }
         if (url) {
-          lines.push(`![${caption}](${url})`);
+          const finalUrl = await mirrorNotionUrlToR2(env, url, r2Cache, r2Stats);
+          lines.push(`![${caption}](${finalUrl})`);
           lines.push('');
         }
         break;
@@ -511,10 +658,26 @@ async function handlePostsList(env) {
 
   const pages = await queryAllDatabasePages(databaseId, token);
 
-  const posts = pages
-    .filter((page) => page && page.object === 'page' && !page.archived && isPostPublished(page.properties))
-    .map(mapPageToPostSummary)
-    .sort((a, b) => {
+  const r2Cache = new Map();
+  const r2Stats = {
+    bucketBound: Boolean(env && env[R2_BUCKET_BINDING]),
+    attempted: 0,
+    uploaded: 0,
+    existed: 0,
+    skipped: 0,
+    failed: 0,
+    sampleError: ''
+  };
+
+  const publishedPages = pages.filter(
+    (page) => page && page.object === 'page' && !page.archived && isPostPublished(page.properties)
+  );
+
+  const posts = (
+    await Promise.all(
+      publishedPages.map((page) => mapPageToPostSummary(page, env, r2Cache, r2Stats))
+    )
+  ).sort((a, b) => {
       if (!a.date && !b.date) return 0;
       if (!a.date) return 1;
       if (!b.date) return -1;
@@ -571,8 +734,19 @@ async function handlePostDetail(env, pageId) {
     };
   }
 
-  const summary = mapPageToPostSummary(pageData);
-  const contentMarkdown = blocksToMarkdown(blocks);
+  const r2Cache = new Map();
+  const r2Stats = {
+    bucketBound: Boolean(env && env[R2_BUCKET_BINDING]),
+    attempted: 0,
+    uploaded: 0,
+    existed: 0,
+    skipped: 0,
+    failed: 0,
+    sampleError: ''
+  };
+
+  const summary = await mapPageToPostSummary(pageData, env, r2Cache, r2Stats);
+  const contentMarkdown = await blocksToMarkdown(blocks, env, r2Cache, r2Stats);
 
   return {
     status: 200,
