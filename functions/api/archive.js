@@ -58,13 +58,21 @@ async function sha256Hex(input) {
     .join('');
 }
 
-async function mirrorUrlToR2(env, sourceUrl, prefix = 'airtable', cacheMap = null) {
+async function mirrorUrlToR2(env, sourceUrl, prefix = 'airtable', cacheMap = null, stats = null) {
   const rawUrl = String(sourceUrl || '').trim();
   if (!rawUrl) return '';
   if (rawUrl.startsWith(`${R2_PUBLIC_BASE}/`)) return rawUrl;
 
+  if (stats) stats.attempted += 1;
+
   const bucket = env && env[R2_BUCKET_BINDING] ? env[R2_BUCKET_BINDING] : null;
-  if (!bucket) return rawUrl;
+  if (!bucket) {
+    if (stats) {
+      stats.skipped += 1;
+      if (!stats.sampleError) stats.sampleError = 'MISSING_BUCKET_BINDING';
+    }
+    return rawUrl;
+  }
 
   if (cacheMap && cacheMap.has(rawUrl)) {
     return cacheMap.get(rawUrl);
@@ -74,7 +82,6 @@ async function mirrorUrlToR2(env, sourceUrl, prefix = 'airtable', cacheMap = nul
     const hash = await sha256Hex(rawUrl);
     const keyBase = `${prefix}/${hash.slice(0, 24)}`;
 
-    // 이미 확장자를 알 수 있는 경우 head 체크로 중복 업로드 방지
     const preGuess = guessExtAndContentType(rawUrl);
     if (preGuess.ext !== 'bin') {
       const keyWithExt = `${keyBase}.${preGuess.ext}`;
@@ -82,12 +89,17 @@ async function mirrorUrlToR2(env, sourceUrl, prefix = 'airtable', cacheMap = nul
       if (existingHead) {
         const publicUrl = `${R2_PUBLIC_BASE}/${keyWithExt}`;
         if (cacheMap) cacheMap.set(rawUrl, publicUrl);
+        if (stats) stats.existed += 1;
         return publicUrl;
       }
     }
 
     const res = await fetch(rawUrl);
     if (!res.ok) {
+      if (stats) {
+        stats.failed += 1;
+        if (!stats.sampleError) stats.sampleError = `FETCH_${res.status}`;
+      }
       if (cacheMap) cacheMap.set(rawUrl, rawUrl);
       return rawUrl;
     }
@@ -105,9 +117,15 @@ async function mirrorUrlToR2(env, sourceUrl, prefix = 'airtable', cacheMap = nul
 
     const publicUrl = `${R2_PUBLIC_BASE}/${objectKey}`;
     if (cacheMap) cacheMap.set(rawUrl, publicUrl);
+    if (stats) stats.uploaded += 1;
     return publicUrl;
   } catch (err) {
-    console.error('[functions/api/archive] R2 mirror error:', err && err.message ? err.message : err);
+    const msg = err && err.message ? err.message : String(err);
+    console.error('[functions/api/archive] R2 mirror error:', msg);
+    if (stats) {
+      stats.failed += 1;
+      if (!stats.sampleError) stats.sampleError = msg;
+    }
     if (cacheMap) cacheMap.set(rawUrl, rawUrl);
     return rawUrl;
   }
@@ -266,6 +284,15 @@ async function buildArchivePayload(env) {
   }
 
   const r2Cache = new Map();
+  const r2Stats = {
+    bucketBound: Boolean(env && env[R2_BUCKET_BINDING]),
+    attempted: 0,
+    uploaded: 0,
+    existed: 0,
+    skipped: 0,
+    failed: 0,
+    sampleError: ''
+  };
 
   const [bookRecords, sectionRecords, materialRecords, errataRecords, noticeRecords] = await Promise.all([
     fetchAllRecords(baseId, token, TABLE_BOOKS, 'order'),
@@ -418,10 +445,10 @@ async function buildArchivePayload(env) {
 
     const rawImageList = normalizeImagesField(rawImages);
     const mirroredImages = await Promise.all(
-      rawImageList.map((u) => mirrorUrlToR2(env, u, 'airtable/materials', r2Cache))
+      rawImageList.map((u) => mirrorUrlToR2(env, u, 'airtable/materials', r2Cache, r2Stats))
     );
     const mirroredAttachmentUrl = attachmentUrl
-      ? await mirrorUrlToR2(env, attachmentUrl, 'airtable/attachments', r2Cache)
+      ? await mirrorUrlToR2(env, attachmentUrl, 'airtable/attachments', r2Cache, r2Stats)
       : '';
 
     const materialObj = {
@@ -484,15 +511,20 @@ async function buildArchivePayload(env) {
       const f = rec.fields || {};
       const rawCoverUrl = normalizeAttachmentUrl(f.coverImage);
       const coverUrl = rawCoverUrl
-        ? await mirrorUrlToR2(env, rawCoverUrl, 'airtable/covers', r2Cache)
+        ? await mirrorUrlToR2(env, rawCoverUrl, 'airtable/covers', r2Cache, r2Stats)
         : '';
       const rawPreviewPdf = f.previewPdfUrl || f.preview_pdf_url || f.PreviewPdfUrl || '';
       const rawPreviewPdfUrl = Array.isArray(rawPreviewPdf)
         ? normalizeAttachmentUrl(rawPreviewPdf)
         : String(rawPreviewPdf || '').trim();
-      const previewPdfUrl = rawPreviewPdfUrl
-        ? await mirrorUrlToR2(env, rawPreviewPdfUrl, 'airtable/pdfs', r2Cache)
+      const mirroredPreviewPdfUrl = rawPreviewPdfUrl
+        ? await mirrorUrlToR2(env, rawPreviewPdfUrl, 'airtable/pdfs', r2Cache, r2Stats)
         : '';
+      let previewPdfUrl = mirroredPreviewPdfUrl;
+      if (previewPdfUrl && previewPdfUrl.startsWith(`${R2_PUBLIC_BASE}/airtable/pdfs/`)) {
+        const pdfKey = previewPdfUrl.slice(R2_PUBLIC_BASE.length + 1);
+        previewPdfUrl = `/api/preview-pdf?key=${encodeURIComponent(pdfKey)}`;
+      }
       const bookSections = sectionsByBookRecordId.get(rec.id) || [];
 
       const chaptersMap = new Map();
@@ -536,7 +568,8 @@ async function buildArchivePayload(env) {
 
   return {
     status: 200,
-    body: { books: archive, notices }
+    body: { books: archive, notices },
+    r2Stats
   };
 }
 
@@ -590,7 +623,8 @@ async function syncArchiveToKv(env, force = false) {
     refreshed: true,
     throttled: false,
     updatedAt: now,
-    payload: built.body
+    payload: built.body,
+    r2: built.r2Stats
   };
 }
 
@@ -623,7 +657,8 @@ export async function onRequestGet(context) {
           refreshed: syncResult.refreshed,
           throttled: syncResult.throttled,
           remainingSeconds: syncResult.remainingSeconds || 0,
-          updatedAt: syncResult.updatedAt
+          updatedAt: syncResult.updatedAt,
+          r2: syncResult.r2 || null
         },
         200,
         { 'Cache-Control': 'no-store' }
@@ -701,7 +736,8 @@ export async function onRequestPost(context) {
         refreshed: syncResult.refreshed,
         throttled: syncResult.throttled,
         remainingSeconds: syncResult.remainingSeconds || 0,
-        updatedAt: syncResult.updatedAt
+        updatedAt: syncResult.updatedAt,
+        r2: syncResult.r2 || null
       },
       200,
       { 'Cache-Control': 'no-store' }
